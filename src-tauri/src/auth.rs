@@ -20,11 +20,11 @@ use crate::rclone::{is_auth_expired_text, resolve_rclone_binary};
 
 const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-const GOOGLE_USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo";
 const GOOGLE_DRIVE_ABOUT_URL: &str =
     "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)";
-const OAUTH_SCOPES: &str =
-    "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile";
+/// Request ONLY `drive.readonly` so Google doesn't present an unchecked granular checkbox
+/// next to email/profile scopes. We fetch the user's email from Drive's `about?fields=user` API.
+const OAUTH_SCOPES: &str = "https://www.googleapis.com/auth/drive.readonly";
 
 /// Base64 of `{"scope":"drive.readonly"}` passed to `rclone authorize "drive"`.
 const RCLONE_DRIVE_READONLY_CONFIG_B64: &str = "eyJzY29wZSI6ImRyaXZlLnJlYWRvbmx5In0";
@@ -64,6 +64,7 @@ struct GoogleTokenResponse {
     refresh_token: Option<String>,
     expires_in: Option<i64>,
     token_type: Option<String>,
+    scope: Option<String>,
     error: Option<String>,
     error_description: Option<String>,
 }
@@ -76,12 +77,6 @@ struct RcloneTokenJson {
     #[serde(default)]
     refresh_token: String,
     expiry: DateTime<Utc>,
-}
-
-#[derive(Debug, Deserialize)]
-struct GoogleUserInfo {
-    email: Option<String>,
-    name: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -749,6 +744,14 @@ impl OAuthPendingFlow {
         let access_token = token_resp.access_token.ok_or_else(|| {
             AuthError::Message("Google did not return an access token.".to_string())
         })?;
+        if let Some(ref granted) = token_resp.scope {
+            if !granted.contains("drive") {
+                return Err(AuthError::Message(
+                    "Google Drive permission wasn't checked. Click Sign in again and tick 'See and download all your Google Drive files'."
+                        .to_string(),
+                ));
+            }
+        }
         let existing_refresh = load_stored_token(&self.app_data_dir)
             .map(|t| t.refresh_token)
             .filter(|r| !r.is_empty());
@@ -763,7 +766,7 @@ impl OAuthPendingFlow {
             })?;
         let expires_in = token_resp.expires_in.unwrap_or(3600);
 
-        let userinfo = fetch_userinfo(&client, &access_token).await;
+        let (email, name) = fetch_drive_about_user(&client, &access_token).await;
 
         let stored = StoredToken {
             access_token,
@@ -772,8 +775,8 @@ impl OAuthPendingFlow {
                 .token_type
                 .unwrap_or_else(|| "Bearer".to_string()),
             expiry: Utc::now() + chrono::Duration::seconds(expires_in),
-            email: userinfo.as_ref().and_then(|u| u.email.clone()),
-            name: userinfo.as_ref().and_then(|u| u.name.clone()),
+            email: email.clone(),
+            name: name.clone(),
             expired: false,
             uses_rclone_builtin: false,
         };
@@ -782,25 +785,12 @@ impl OAuthPendingFlow {
 
         Ok(AuthState {
             status: AuthStatus::SignedIn,
-            email: stored.email,
-            name: stored.name,
+            email,
+            name,
             has_builtin_oauth: true,
             message: None,
         })
     }
-}
-
-async fn fetch_userinfo(client: &reqwest::Client, access_token: &str) -> Option<GoogleUserInfo> {
-    let resp = client
-        .get(GOOGLE_USERINFO_URL)
-        .bearer_auth(access_token)
-        .send()
-        .await
-        .ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    resp.json::<GoogleUserInfo>().await.ok()
 }
 
 async fn fetch_drive_about_user(

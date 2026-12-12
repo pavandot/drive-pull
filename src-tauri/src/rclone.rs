@@ -278,8 +278,16 @@ async fn fetch_drive_metadata(
         return Err(AuthError::Expired);
     }
     if status.as_u16() == 403 || status.as_u16() == 404 {
+        let body = resp.text().await.unwrap_or_default();
+        let lower = body.to_ascii_lowercase();
+        if lower.contains("insufficient") || lower.contains("access_token_scope") {
+            return Err(AuthError::Message(
+                "Google Drive access wasn't granted. Click Sign out, sign in again, and check the Google Drive permission box."
+                    .to_string(),
+            ));
+        }
         return Err(AuthError::Message(
-            "Couldn't access that Google Drive link. Make sure your client shared it with your Google account or set sharing to 'Anyone with the link'."
+            "Couldn't access this link. Make sure it's shared with your account or set to 'Anyone with the link'."
                 .to_string(),
         ));
     }
