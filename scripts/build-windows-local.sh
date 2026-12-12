@@ -92,7 +92,7 @@ docker run --rm \
       echo "✓ Generated signed updater manifest: $NSIS_DIR/latest.json"
     fi
 
-    chown -R "$HOST_UID:$HOST_GID" /work/src-tauri/target/x86_64-pc-windows-msvc || true
+    chown -R "$HOST_UID:$HOST_GID" /work/src-tauri/target || true
   '
 
 echo "==> 5. Build artifacts ready:"
