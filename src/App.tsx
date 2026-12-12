@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -7,11 +7,16 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import {
   ArrowDownCircle,
+  ChevronDown,
+  ChevronUp,
   CloudDownload,
   Loader2,
   LogOut,
   Play,
   RefreshCw,
+  Search,
+  Trash2,
+  X,
   Zap,
 } from "lucide-react";
 
@@ -37,6 +42,10 @@ import type {
 } from "./types";
 
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+const HISTORY_PAGE_SIZE = 10;
+const HISTORY_CONTROLS_THRESHOLD = 6;
+
+type HistoryFilter = "all" | "attention" | "verified";
 
 export default function App() {
   const { preference: themePreference, setPreference: setThemePreference } = useTheme();
@@ -47,6 +56,9 @@ export default function App() {
   const [composerBusy, setComposerBusy] = useState<string | null>(null);
   const [composerFeedback, setComposerFeedback] = useState<ComposerFeedback | null>(null);
   const [highlightedJobId, setHighlightedJobId] = useState<string | null>(null);
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
   const highlightTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -399,6 +411,23 @@ export default function App() {
     invoke("remove_job", { jobId });
   };
 
+  const handleClearCompleted = async () => {
+    try {
+      const removed = await invoke<number>("clear_completed_jobs");
+      if (removed > 0) {
+        showComposerFeedback(
+          {
+            tone: "info",
+            text: `Cleared ${removed} finished ${removed === 1 ? "download" : "downloads"} from the list — files on disk were not touched.`,
+          },
+          5000,
+        );
+      }
+    } catch (err) {
+      showComposerFeedback({ tone: "error", text: String(err) });
+    }
+  };
+
   const handleOpenFolder = async (path: string) => {
     try {
       await invoke("open_folder", { path });
@@ -410,20 +439,109 @@ export default function App() {
   const showMainWorkspace =
     auth !== null && (auth.status === "signed_in" || auth.status === "expired");
 
-  const activeJobs = jobs.filter(
-    (j) => j.status === "downloading" || j.status === "preparing",
+  const activeJobs = useMemo(
+    () => jobs.filter((j) => j.status === "downloading" || j.status === "preparing"),
+    [jobs],
   );
-  const queuedJobs = jobs.filter((j) => j.status === "queued");
-  const historyJobs = jobs.filter(
-    (j) =>
-      j.status !== "downloading" &&
-      j.status !== "preparing" &&
-      j.status !== "queued",
+  const queuedJobs = useMemo(
+    () => jobs.filter((j) => j.status === "queued"),
+    [jobs],
   );
+
+  // Pin paused/failed/expired items ahead of completed items so interrupted downloads
+  // never get buried under hundreds of completed entries.
+  const { attentionJobs, verifiedJobs, orderedHistoryJobs, clearableHistoryCount } = useMemo(() => {
+    const attention: DownloadJob[] = [];
+    const verified: DownloadJob[] = [];
+    const cancelled: DownloadJob[] = [];
+
+    for (const job of jobs) {
+      if (job.status === "paused" || job.status === "failed" || job.status === "auth_expired") {
+        attention.push(job);
+      } else if (job.status === "completed") {
+        verified.push(job);
+      } else if (job.status === "cancelled") {
+        cancelled.push(job);
+      }
+    }
+
+    return {
+      attentionJobs: attention,
+      verifiedJobs: verified,
+      orderedHistoryJobs: [...attention, ...verified, ...cancelled],
+      clearableHistoryCount: verified.length + cancelled.length,
+    };
+  }, [jobs]);
+
+  const showHistoryControls = orderedHistoryJobs.length >= HISTORY_CONTROLS_THRESHOLD;
+
+  // Keep filter & search valid as items are cleared, resumed, or removed so the user
+  // is never stranded on an empty hidden filter state.
+  useEffect(() => {
+    if (!showHistoryControls) {
+      if (historyFilter !== "all") setHistoryFilter("all");
+      if (historyQuery !== "") setHistoryQuery("");
+      return;
+    }
+    if (historyFilter === "attention" && attentionJobs.length === 0) {
+      setHistoryFilter("all");
+    } else if (historyFilter === "verified" && verifiedJobs.length === 0) {
+      setHistoryFilter("all");
+    }
+  }, [
+    showHistoryControls,
+    historyFilter,
+    historyQuery,
+    attentionJobs.length,
+    verifiedJobs.length,
+  ]);
+
+  const filteredHistoryJobs = useMemo(() => {
+    const base =
+      historyFilter === "attention"
+        ? attentionJobs
+        : historyFilter === "verified"
+          ? verifiedJobs
+          : orderedHistoryJobs;
+
+    const q = historyQuery.trim().toLowerCase();
+    if (!q) return base;
+
+    return base.filter(
+      (j) =>
+        j.itemName.toLowerCase().includes(q) ||
+        j.finalPath.toLowerCase().includes(q) ||
+        j.destinationDir.toLowerCase().includes(q),
+    );
+  }, [historyFilter, historyQuery, attentionJobs, verifiedJobs, orderedHistoryJobs]);
+
+  const displayedHistoryJobs = useMemo(
+    () => filteredHistoryJobs.slice(0, visibleHistoryCount),
+    [filteredHistoryJobs, visibleHistoryCount],
+  );
+  const remainingHistoryCount = Math.max(
+    0,
+    filteredHistoryJobs.length - displayedHistoryJobs.length,
+  );
+
+  // Ensure a highlighted history card is visible even if it was past the current page or filtered out.
+  useEffect(() => {
+    if (!highlightedJobId) return;
+    const historyIdx = orderedHistoryJobs.findIndex((j) => j.id === highlightedJobId);
+    if (historyIdx === -1) return;
+
+    const isCurrentlyVisible = displayedHistoryJobs.some((j) => j.id === highlightedJobId);
+    if (!isCurrentlyVisible) {
+      setHistoryFilter("all");
+      setHistoryQuery("");
+      setVisibleHistoryCount((prev) => Math.max(prev, historyIdx + 1));
+    }
+  }, [highlightedJobId, orderedHistoryJobs, displayedHistoryJobs]);
+
   const sectionCount =
     (activeJobs.length > 0 ? 1 : 0) +
     (queuedJobs.length > 0 ? 1 : 0) +
-    (historyJobs.length > 0 ? 1 : 0);
+    (orderedHistoryJobs.length > 0 ? 1 : 0);
 
   return (
     <div className="flex min-h-screen flex-col bg-surface text-on-surface transition-colors duration-200">
@@ -597,28 +715,189 @@ export default function App() {
                     </div>
                   )}
 
-                  {historyJobs.length > 0 && (
+                  {orderedHistoryJobs.length > 0 && (
                     <div className="space-y-3">
-                      {sectionCount > 1 && (
-                        <div className="px-1 text-xs font-medium tracking-wide text-on-surface-muted uppercase">
-                          Paused &amp; completed
+                      {(sectionCount > 1 || clearableHistoryCount > 0 || showHistoryControls) && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                          <span className="text-xs font-medium tracking-wide text-on-surface-muted uppercase">
+                            History ({orderedHistoryJobs.length})
+                          </span>
+                          {clearableHistoryCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleClearCompleted}
+                              title="Remove completed downloads from this list (files on disk are untouched)"
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-on-surface-muted transition hover:bg-surface-container hover:text-on-surface"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              <span>Clear completed ({clearableHistoryCount})</span>
+                            </button>
+                          )}
                         </div>
                       )}
-                      {historyJobs.map((job) => (
-                        <JobCard
-                          key={job.id}
-                          job={job}
-                          authExpired={auth.status === "expired"}
-                          disableActions={isUpdating}
-                          highlighted={highlightedJobId === job.id}
-                          onPause={handlePause}
-                          onResume={handleResume}
-                          onCancel={handleCancel}
-                          onRemove={handleRemove}
-                          onOpenFolder={handleOpenFolder}
-                          onReconnect={handleSignIn}
-                        />
-                      ))}
+
+                      {showHistoryControls && (
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          {/* Material 3 Filter Chips */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHistoryFilter("all");
+                                setVisibleHistoryCount(HISTORY_PAGE_SIZE);
+                              }}
+                              className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition ${
+                                historyFilter === "all"
+                                  ? "bg-primary-container text-on-primary-container"
+                                  : "border border-outline-variant bg-surface-card text-on-surface-variant hover:bg-surface-container"
+                              }`}
+                            >
+                              All ({orderedHistoryJobs.length})
+                            </button>
+
+                            {attentionJobs.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHistoryFilter("attention");
+                                  setVisibleHistoryCount(HISTORY_PAGE_SIZE);
+                                }}
+                                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition ${
+                                  historyFilter === "attention"
+                                    ? "bg-warning-container text-on-warning-container"
+                                    : "border border-outline-variant bg-surface-card text-on-surface-variant hover:bg-surface-container"
+                                }`}
+                              >
+                                Needs attention ({attentionJobs.length})
+                              </button>
+                            )}
+
+                            {verifiedJobs.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHistoryFilter("verified");
+                                  setVisibleHistoryCount(HISTORY_PAGE_SIZE);
+                                }}
+                                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition ${
+                                  historyFilter === "verified"
+                                    ? "bg-success-container text-on-success-container"
+                                    : "border border-outline-variant bg-surface-card text-on-surface-variant hover:bg-surface-container"
+                                }`}
+                              >
+                                Verified ({verifiedJobs.length})
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Compact Pill Search */}
+                          <div className="relative sm:w-56">
+                            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-on-surface-muted" />
+                            <input
+                              type="text"
+                              value={historyQuery}
+                              onChange={(e) => {
+                                setHistoryQuery(e.target.value);
+                                setVisibleHistoryCount(HISTORY_PAGE_SIZE);
+                              }}
+                              placeholder="Filter downloads..."
+                              aria-label="Filter downloads"
+                              className="w-full rounded-full border border-outline-variant bg-surface-card py-1.5 pr-8 pl-8 text-xs text-on-surface placeholder:text-on-surface-muted transition focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            />
+                            {historyQuery && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHistoryQuery("");
+                                  setVisibleHistoryCount(HISTORY_PAGE_SIZE);
+                                }}
+                                aria-label="Clear search"
+                                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-on-surface-muted transition hover:bg-surface-container hover:text-on-surface"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {displayedHistoryJobs.length === 0 ? (
+                        <div className="rounded-3xl border border-dashed border-outline-variant bg-surface-low/60 px-6 py-8 text-center">
+                          <p className="text-sm font-medium text-on-surface">
+                            No downloads match &ldquo;{historyQuery.trim()}&rdquo;
+                          </p>
+                          <p className="mt-1 text-xs text-on-surface-muted">
+                            Try another folder name or clear the filter.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHistoryQuery("");
+                              setHistoryFilter("all");
+                              setVisibleHistoryCount(HISTORY_PAGE_SIZE);
+                            }}
+                            className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-surface-container px-4 py-1.5 text-xs font-medium text-on-surface transition hover:bg-surface-high"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            <span>Clear filter</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="space-y-2.5">
+                            {displayedHistoryJobs.map((job) => (
+                              <JobCard
+                                key={job.id}
+                                job={job}
+                                authExpired={auth.status === "expired"}
+                                disableActions={isUpdating}
+                                highlighted={highlightedJobId === job.id}
+                                onPause={handlePause}
+                                onResume={handleResume}
+                                onCancel={handleCancel}
+                                onRemove={handleRemove}
+                                onOpenFolder={handleOpenFolder}
+                                onReconnect={handleSignIn}
+                              />
+                            ))}
+                          </div>
+
+                          {(remainingHistoryCount > 0 ||
+                            (visibleHistoryCount > HISTORY_PAGE_SIZE &&
+                              filteredHistoryJobs.length > HISTORY_PAGE_SIZE)) && (
+                            <div className="flex items-center justify-center gap-2 pt-1">
+                              {remainingHistoryCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setVisibleHistoryCount((c) => c + HISTORY_PAGE_SIZE)
+                                  }
+                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-outline-variant bg-surface-card px-4 py-1.5 text-xs font-medium text-on-surface-variant transition hover:bg-surface-container hover:text-on-surface"
+                                >
+                                  <ChevronDown className="h-3.5 w-3.5" />
+                                  <span>
+                                    {remainingHistoryCount > HISTORY_PAGE_SIZE
+                                      ? `Show ${HISTORY_PAGE_SIZE} more (${remainingHistoryCount} remaining)`
+                                      : `Show remaining ${remainingHistoryCount}`}
+                                  </span>
+                                </button>
+                              )}
+
+                              {visibleHistoryCount > HISTORY_PAGE_SIZE &&
+                                filteredHistoryJobs.length > HISTORY_PAGE_SIZE && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setVisibleHistoryCount(HISTORY_PAGE_SIZE)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium text-on-surface-muted transition hover:bg-surface-container hover:text-on-surface"
+                                  >
+                                    <ChevronUp className="h-3.5 w-3.5" />
+                                    <span>Show less</span>
+                                  </button>
+                                )}
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   )}
                 </div>

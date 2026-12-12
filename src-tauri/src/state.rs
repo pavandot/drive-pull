@@ -2,8 +2,11 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use tokio::sync::oneshot;
+
+const PROGRESS_PERSIST_INTERVAL: Duration = Duration::from_secs(10);
 
 use crate::models::{
     DownloadJob, JobStatus, ResumeJobAction, ResumeJobResult, StartDownloadAction,
@@ -147,6 +150,7 @@ pub struct AppState {
     pub jobs: Mutex<Vec<DownloadJob>>,
     pub active_controls: Mutex<HashMap<String, oneshot::Sender<ControlSignal>>>,
     pub oauth_cancel: Mutex<Option<oneshot::Sender<()>>>,
+    last_persist: Mutex<Instant>,
 }
 
 impl AppState {
@@ -176,6 +180,7 @@ impl AppState {
             jobs: Mutex::new(jobs),
             active_controls: Mutex::new(HashMap::new()),
             oauth_cancel: Mutex::new(None),
+            last_persist: Mutex::new(Instant::now()),
         }
     }
 
@@ -183,9 +188,9 @@ impl AppState {
         self.jobs.lock().expect("jobs mutex").clone()
     }
 
-    pub fn persist_jobs(&self) {
-        let jobs = self.snapshot_jobs();
-        save_jobs(&self.app_data_dir, &jobs);
+    fn persist_snapshot(&self, jobs: &[DownloadJob]) {
+        save_jobs(&self.app_data_dir, jobs);
+        *self.last_persist.lock().expect("persist mutex") = Instant::now();
     }
 
     pub fn update_job<F>(&self, job_id: &str, mutator: F) -> Option<DownloadJob>
@@ -197,9 +202,53 @@ impl AppState {
         mutator(job);
         job.updated_at = chrono::Utc::now().to_rfc3339();
         let cloned = job.clone();
+        let snapshot = jobs.clone();
         drop(jobs);
-        self.persist_jobs();
+        self.persist_snapshot(&snapshot);
         Some(cloned)
+    }
+
+    /// Updates live progress metrics in memory and throttles disk writes to avoid
+    /// rewriting large `jobs.json` files every second while still keeping UI updates real-time.
+    pub fn update_job_progress<F>(&self, job_id: &str, mutator: F) -> bool
+    where
+        F: FnOnce(&mut DownloadJob) -> bool,
+    {
+        let mut jobs = self.jobs.lock().expect("jobs mutex");
+        let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
+            return false;
+        };
+        if !mutator(job) {
+            return false;
+        }
+        job.updated_at = chrono::Utc::now().to_rfc3339();
+
+        let should_persist = {
+            let last = self.last_persist.lock().expect("persist mutex");
+            last.elapsed() >= PROGRESS_PERSIST_INTERVAL
+        };
+        let snapshot = should_persist.then(|| jobs.clone());
+        drop(jobs);
+
+        if let Some(snap) = snapshot {
+            self.persist_snapshot(&snap);
+        }
+        true
+    }
+
+    /// Removes all finished (`Completed` and `Cancelled`) history entries without touching
+    /// files on disk or affecting active, queued, paused, failed, or auth-expired jobs.
+    pub fn clear_completed_jobs(&self) -> usize {
+        let mut jobs = self.jobs.lock().expect("jobs mutex");
+        let before = jobs.len();
+        jobs.retain(|j| !matches!(j.status, JobStatus::Completed | JobStatus::Cancelled));
+        let removed = before.saturating_sub(jobs.len());
+        if removed > 0 {
+            let snapshot = jobs.clone();
+            drop(jobs);
+            self.persist_snapshot(&snapshot);
+        }
+        removed
     }
 
     pub fn is_job_preparing(&self, job_id: &str) -> bool {
@@ -792,7 +841,16 @@ fn load_jobs(app_data_dir: &Path) -> Vec<DownloadJob> {
 fn save_jobs(app_data_dir: &Path, jobs: &[DownloadJob]) {
     let _ = fs::create_dir_all(app_data_dir);
     if let Ok(json) = serde_json::to_string_pretty(jobs) {
-        let _ = fs::write(jobs_file(app_data_dir), json);
+        let target = jobs_file(app_data_dir);
+        let tmp = app_data_dir.join("jobs.json.tmp");
+        if fs::write(&tmp, &json).is_ok() {
+            if fs::rename(&tmp, &target).is_err() {
+                let _ = fs::write(&target, &json);
+                let _ = fs::remove_file(&tmp);
+            }
+        } else {
+            let _ = fs::write(&target, &json);
+        }
     }
 }
 
@@ -1172,5 +1230,37 @@ mod tests {
         assert_eq!(jobs[1].status, JobStatus::Queued);
         assert_eq!(jobs[2].id, "j3");
         assert_eq!(jobs[2].status, JobStatus::Queued);
+    }
+
+    #[test]
+    fn clear_completed_removes_only_completed_and_cancelled_jobs() {
+        let state = temp_state("clear-completed");
+        {
+            let mut jobs = state.jobs.lock().unwrap();
+            jobs.push(sample_job("active", "d1", "/d/1", true, JobStatus::Downloading));
+            jobs.push(sample_job("queued", "d2", "/d/2", true, JobStatus::Queued));
+            jobs.push(sample_job("paused", "d3", "/d/3", true, JobStatus::Paused));
+            jobs.push(sample_job("failed", "d4", "/d/4", true, JobStatus::Failed));
+            jobs.push(sample_job("expired", "d5", "/d/5", true, JobStatus::AuthExpired));
+            jobs.push(sample_job("done-1", "d6", "/d/6", true, JobStatus::Completed));
+            jobs.push(sample_job("done-2", "d7", "/d/7", true, JobStatus::Completed));
+            jobs.push(sample_job("cancelled", "d8", "/d/8", true, JobStatus::Cancelled));
+        }
+
+        let removed = state.clear_completed_jobs();
+        assert_eq!(removed, 3);
+
+        let remaining_ids: Vec<String> = state
+            .snapshot_jobs()
+            .into_iter()
+            .map(|j| j.id)
+            .collect();
+        assert_eq!(
+            remaining_ids,
+            vec!["active", "queued", "paused", "failed", "expired"]
+        );
+
+        // Calling again when nothing is clearable is a safe 0-op.
+        assert_eq!(state.clear_completed_jobs(), 0);
     }
 }

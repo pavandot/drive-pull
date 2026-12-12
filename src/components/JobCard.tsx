@@ -71,6 +71,78 @@ export function JobCard({
     queueTotal !== undefined &&
     queuePosition < queueTotal;
 
+  // Compact single-row layout for completed ("Verified") downloads so large histories stay tidy.
+  if (job.status === "completed") {
+    return (
+      <div
+        id={`job-card-${job.id}`}
+        className={`flex items-center justify-between gap-3 rounded-2xl border bg-surface-card px-4 py-3 shadow-md-1 transition-all duration-300 ${
+          highlighted
+            ? "border-primary ring-2 ring-primary/35 ring-offset-2 ring-offset-surface"
+            : "border-outline-variant/80"
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <div
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${statusMeta.iconClass}`}
+          >
+            {job.isFolder ? (
+              <Folder className="h-4.5 w-4.5" />
+            ) : (
+              <FileVideo className="h-4.5 w-4.5" />
+            )}
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h3
+                className="truncate text-sm font-medium tracking-[-0.01em] text-on-surface"
+                title={job.itemName}
+              >
+                {job.itemName}
+              </h3>
+              <span
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${statusMeta.badgeClass}`}
+              >
+                <CheckCircle2 className="h-3 w-3" />
+                {statusMeta.label}
+              </span>
+            </div>
+            <p
+              className="mt-0.5 truncate text-xs tabular-nums text-on-surface-muted"
+              title={job.finalPath}
+            >
+              {job.totalBytes > 0 && `${formatBytes(job.totalBytes)} • `}
+              {job.totalFiles > 0 &&
+                `${job.totalFiles} ${job.totalFiles === 1 ? "file" : "files"} • `}
+              {job.finalPath}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenFolder(job.finalPath)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-success-container px-3 py-1.5 text-xs font-medium text-on-success-container transition hover:brightness-95 dark:hover:brightness-110"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Open Folder</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onRemove(job.id)}
+            title="Remove from list"
+            aria-label="Remove download from list"
+            className="cursor-pointer rounded-full p-1.5 text-on-surface-muted transition hover:bg-surface-container hover:text-on-surface"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       id={`job-card-${job.id}`}
@@ -106,7 +178,6 @@ export function JobCard({
               >
                 {job.status === "queued" && <Clock className="h-3 w-3" />}
                 {job.status === "preparing" && <Loader2 className="h-3 w-3 animate-spin" />}
-                {job.status === "completed" && <CheckCircle2 className="h-3 w-3" />}
                 {(job.status === "failed" || job.status === "auth_expired") && (
                   <AlertCircle className="h-3 w-3" />
                 )}
@@ -313,17 +384,11 @@ export function JobCard({
             </button>
           )}
 
-          {(job.status === "completed" ||
-            job.status === "paused" ||
-            job.status === "failed") && (
+          {(job.status === "paused" || job.status === "failed") && (
             <button
               type="button"
               onClick={() => onOpenFolder(job.finalPath)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition ${
-                job.status === "completed"
-                  ? "bg-success-container text-on-success-container hover:brightness-95 dark:hover:brightness-110"
-                  : "border border-outline-variant bg-surface-card text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
-              }`}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-outline-variant bg-surface-card px-4 py-1.5 text-xs font-medium text-on-surface-variant transition hover:bg-surface-container hover:text-on-surface"
             >
               <FolderOpen className="h-3.5 w-3.5" />
               <span>Open Folder</span>

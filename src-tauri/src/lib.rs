@@ -381,6 +381,15 @@ fn remove_job(app: AppHandle, state: State<'_, AppState>, job_id: String) {
 }
 
 #[tauri::command]
+fn clear_completed_jobs(app: AppHandle, state: State<'_, AppState>) -> usize {
+    let removed = state.clear_completed_jobs();
+    if removed > 0 {
+        emit_jobs(&app, &state);
+    }
+    removed
+}
+
+#[tauri::command]
 fn pause_all_downloads(app: AppHandle, state: State<'_, AppState>) {
     state.pause_all_active();
     emit_jobs(&app, &state);
@@ -525,12 +534,10 @@ fn spawn_job_worker(app: AppHandle, job_id: String, is_resume: bool, re_estimate
             control_rx,
             move |stats| {
                 let st = app_for_progress.state::<AppState>();
-                let mut updated = false;
-                st.update_job(&job_id_for_progress, |j| {
+                let updated = st.update_job_progress(&job_id_for_progress, |j| {
                     if j.status != JobStatus::Downloading {
-                        return;
+                        return false;
                     }
-                    updated = true;
                     // Keep overall total accurate even across resumes (where rclone only counts
                     // remaining bytes to transfer in this run).
                     let effective_total_bytes = known_total_bytes.max(stats.total_bytes).max(j.total_bytes);
@@ -557,6 +564,7 @@ fn spawn_job_worker(app: AppHandle, job_id: String, is_resume: bool, re_estimate
                     j.eta_seconds = stats.eta;
                     j.failed_count = stats.errors;
                     j.transferring = stats.transferring;
+                    true
                 });
                 if updated {
                     emit_jobs(&app_for_progress, &st);
@@ -705,6 +713,7 @@ pub fn run() {
             start_queue,
             cancel_download,
             remove_job,
+            clear_completed_jobs,
             open_folder,
         ])
         .run(tauri::generate_context!())
