@@ -1,0 +1,20 @@
+# Logs & caches
+node_modules/
+dist/
+*.log
+
+# Rust / Tauri build artifacts
+src-tauri/target/
+
+# Bundled rclone binaries (downloaded via scripts/fetch-rclone.mjs)
+src-tauri/binaries/rclone-*
+!src-tauri/binaries/.gitkeep
+
+# Local env / OAuth secrets (never commit!)
+.env
+.env.local
+oauth_config.json
+
+# OS files
+.DS_Store
+Thumbs.db
