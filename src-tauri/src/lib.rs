@@ -346,10 +346,7 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
             if matches!(err, AuthError::Expired) {
                 state.update_job(&job_id, |j| {
                     j.status = JobStatus::AuthExpired;
-                    j.error_message = Some(
-                        "Your Google sign-in expired. Sign in again to resume right where you left off."
-                            .to_string(),
-                    );
+                    j.error_message = Some("Sign-in expired. Reconnect to resume.".to_string());
                 });
                 emit_jobs(&app, &state);
                 emit_auth(&app, &state).await;
@@ -388,10 +385,7 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
                 Err(AuthError::Expired) => {
                     state.update_job(&job_id, |j| {
                         j.status = JobStatus::AuthExpired;
-                        j.error_message = Some(
-                            "Your Google sign-in expired. Click 'Sign in again' to reconnect."
-                                .to_string(),
-                        );
+                        j.error_message = Some("Sign-in expired. Reconnect to resume.".to_string());
                     });
                     emit_jobs(&app, &state);
                     emit_auth(&app, &state).await;
@@ -530,10 +524,7 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
                     j.speed_bps = 0.0;
                     j.eta_seconds = None;
                     j.transferring.clear();
-                    j.error_message = Some(
-                        "Your Google sign-in expired while downloading. Sign in again and click Resume — completed files will be skipped automatically."
-                            .to_string(),
-                    );
+                    j.error_message = Some("Sign-in expired. Reconnect to resume.".to_string());
                 });
                 emit_jobs(&app, &state);
                 emit_auth(&app, &state).await;

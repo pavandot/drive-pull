@@ -39,30 +39,20 @@ export function AuthGate({
     };
 
     return (
-      <div className="mx-auto mt-6 max-w-lg rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-        <div className="mb-4 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+      <div className="mx-auto mt-8 max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+        <div className="mb-5 flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
             <KeyRound className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">One-Time App Setup</h2>
-            <p className="text-sm text-slate-500">
-              Google OAuth credentials were not baked into this dev build.
-            </p>
+            <h2 className="text-base font-semibold text-slate-900">Google OAuth Setup</h2>
+            <p className="text-xs text-slate-500">One-time desktop client credentials</p>
           </div>
         </div>
 
-        <p className="mb-4 text-sm leading-relaxed text-slate-600">
-          Enter your Google Cloud Desktop OAuth Client ID and Secret below (see{" "}
-          <span className="font-mono text-xs text-slate-800">README.md</span> for the 3-minute setup).
-          When built via GitHub Actions with repository secrets, your friend will never see this screen.
-        </p>
-
         <form onSubmit={handleSave} className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Google Client ID
-            </label>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Client ID</label>
             <input
               type="text"
               value={clientId}
@@ -73,9 +63,7 @@ export function AuthGate({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Google Client Secret
-            </label>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Client Secret</label>
             <input
               type="password"
               value={clientSecret}
@@ -93,9 +81,9 @@ export function AuthGate({
           <button
             type="submit"
             disabled={savingConfig}
-            className="w-full rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
+            className="w-full cursor-pointer rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
           >
-            {savingConfig ? "Saving..." : "Save Credentials & Continue"}
+            {savingConfig ? "Saving..." : "Continue"}
           </button>
         </form>
       </div>
@@ -103,54 +91,50 @@ export function AuthGate({
   }
 
   return (
-    <div className="mx-auto mt-8 max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+    <div className="mx-auto mt-12 max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
       <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-md shadow-blue-200">
         <CloudDownload className="h-7 w-7" />
       </div>
 
-      <span className="inline-block rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-        Step 1 of 2
-      </span>
-      <h2 className="mt-3 text-xl font-bold text-slate-900">Sign in with your Google Account</h2>
-      <p className="mt-2 text-sm leading-relaxed text-slate-600">
-        Sign in first so DrivePull can download shared client folders directly to your computer — no
-        broken Chrome downloads and no zip files to extract.
+      <h2 className="text-xl font-bold text-slate-900">Sign in to DrivePull</h2>
+      <p className="mt-1.5 text-sm text-slate-500">
+        Connect Google Drive to start downloading.
       </p>
 
       {authError && (
-        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-700">
+        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-left text-xs text-red-700">
           {authError}
         </div>
       )}
 
       {signingIn ? (
-        <div className="mt-6 space-y-3">
-          <div className="flex items-center justify-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3.5 text-sm font-medium text-blue-800">
+        <div className="mt-6 space-y-2.5">
+          <div className="flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800">
             <Loader2 className="h-4 w-4 animate-spin" />
-            <span>Finish signing in inside your browser...</span>
+            <span>Waiting for browser...</span>
           </div>
           <button
             type="button"
             onClick={onCancelSignIn}
-            className="text-xs font-medium text-slate-500 underline underline-offset-2 hover:text-slate-700"
+            className="cursor-pointer text-xs text-slate-500 hover:text-slate-700"
           >
-            Cancel and try again
+            Cancel
           </button>
         </div>
       ) : (
         <button
           type="button"
           onClick={onSignIn}
-          className="mt-6 flex w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-blue-600 px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.99]"
+          className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.99]"
         >
           <GoogleMark />
           <span>Sign in with Google</span>
         </button>
       )}
 
-      <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-slate-500">
-        <ShieldCheck className="h-4 w-4 text-emerald-600" />
-        <span>Read-only Google Drive access — we never modify or delete files.</span>
+      <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-slate-400">
+        <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+        <span>Read-only access</span>
       </div>
     </div>
   );

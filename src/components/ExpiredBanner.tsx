@@ -17,50 +17,45 @@ export function ExpiredBanner({
   onCancelSignIn,
 }: ExpiredBannerProps) {
   return (
-    <div className="mb-5 rounded-2xl border-2 border-amber-300 bg-amber-50 p-5 shadow-sm">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-200/80 text-amber-800">
-            <AlertTriangle className="h-5 w-5" />
+    <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5 shadow-sm">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-200/80 text-amber-800">
+            <AlertTriangle className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-amber-950">
-              Your Google sign-in has expired
-            </h3>
-            <p className="mt-0.5 text-sm text-amber-900/90">
-              {auth.email
-                ? `Click the button to reconnect ${auth.email} in your browser.`
-                : "Click the button to sign in again in your browser."}{" "}
-              Any paused downloads will pick up right where they left off.
+            <h3 className="text-sm font-bold text-amber-950">Sign-in expired</h3>
+            <p className="text-xs text-amber-900/80">
+              {auth.email ? `Reconnect ${auth.email} to resume.` : "Sign in again to resume."}
             </p>
             {authError && (
-              <p className="mt-2 text-xs font-medium text-red-700">{authError}</p>
+              <p className="mt-1 text-xs font-medium text-red-700">{authError}</p>
             )}
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-col items-stretch sm:items-end">
+        <div className="flex shrink-0 items-center gap-2">
           {signingIn ? (
-            <div className="flex flex-col items-center gap-1.5">
-              <div className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Waiting for browser...</span>
+            <>
+              <div className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Waiting...</span>
               </div>
               <button
                 type="button"
                 onClick={onCancelSignIn}
-                className="text-xs font-medium text-amber-800 underline hover:text-amber-950"
+                className="cursor-pointer text-xs text-amber-800 hover:text-amber-950"
               >
                 Cancel
               </button>
-            </div>
+            </>
           ) : (
             <button
               type="button"
               onClick={onSignIn}
-              className="cursor-pointer rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-700 active:scale-[0.99]"
+              className="cursor-pointer rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-700 active:scale-[0.99]"
             >
-              Click here to sign in again
+              Sign in again
             </button>
           )}
         </div>

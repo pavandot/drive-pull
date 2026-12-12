@@ -29,10 +29,7 @@ impl AppState {
                 job.speed_bps = 0.0;
                 job.eta_seconds = None;
                 job.transferring.clear();
-                job.error_message = Some(
-                    "Download was paused when the app closed. Click Resume to continue from where you left off."
-                        .to_string(),
-                );
+                job.error_message = Some("Paused on exit. Click Resume.".to_string());
                 changed = true;
             }
         }

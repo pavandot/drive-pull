@@ -5,7 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { CloudDownload, LogOut, RefreshCw, ShieldCheck, Zap } from "lucide-react";
+import { CloudDownload, LogOut, RefreshCw, Zap } from "lucide-react";
 
 import { AuthGate } from "./components/AuthGate";
 import { DownloadComposer } from "./components/DownloadComposer";
@@ -50,13 +50,13 @@ export default function App() {
         setUpdateDismissed(false);
         setUpdateCheckStatus(null);
       } else if (manual) {
-        setUpdateCheckStatus("You're on the latest version");
-        setTimeout(() => setUpdateCheckStatus(null), 5000);
+        setUpdateCheckStatus("Up to date");
+        setTimeout(() => setUpdateCheckStatus(null), 4000);
       }
-    } catch (err) {
+    } catch {
       if (manual) {
-        setUpdateCheckStatus(`Could not check for updates (${String(err)})`);
-        setTimeout(() => setUpdateCheckStatus(null), 6000);
+        setUpdateCheckStatus("Check failed");
+        setTimeout(() => setUpdateCheckStatus(null), 4000);
       }
     } finally {
       if (manual) {
@@ -96,7 +96,6 @@ export default function App() {
       setAuth(event.payload);
     });
 
-    // Silent update check shortly after launch + periodic background check
     const initialTimer = window.setTimeout(() => {
       checkForUpdates(false);
     }, 1500);
@@ -119,7 +118,6 @@ export default function App() {
     setUpdateProgress({ downloaded: 0, total: 0, phase: "downloading" });
 
     try {
-      // Safely pause any running downloads before replacing the binary
       await invoke("pause_all_downloads");
 
       let downloadedBytes = 0;
@@ -149,7 +147,7 @@ export default function App() {
       await relaunch();
     } catch (err) {
       setUpdateProgress({ downloaded: 0, total: 0, phase: "idle" });
-      setUpdateError(`Update failed: ${String(err)}`);
+      setUpdateError(String(err));
     }
   };
 
@@ -193,16 +191,16 @@ export default function App() {
     createSubfolder: boolean,
   ): Promise<boolean> => {
     setComposerError(null);
-    setComposerBusy("Checking link...");
+    setComposerBusy("Checking...");
 
     try {
       const item = await invoke<DriveItemInfo>("inspect_drive_url", { url });
 
-      setComposerBusy("Choose save folder...");
+      setComposerBusy("Save to...");
       const selected = await open({
         directory: true,
         multiple: false,
-        title: `Choose where to save "${item.name}"`,
+        title: `Save "${item.name}" to`,
       });
 
       if (!selected || typeof selected !== "string") {
@@ -273,21 +271,16 @@ export default function App() {
     <div className="flex min-h-screen flex-col bg-slate-50">
       {/* Top bar */}
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-3.5">
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
-              <CloudDownload className="h-5 w-5" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
+              <CloudDownload className="h-4.5 w-4.5" />
             </div>
-            <div>
-              <h1 className="text-base font-bold leading-tight text-slate-900">DrivePull</h1>
-              <p className="text-[11px] text-slate-500">
-                Reliable Google Drive Folder Downloader
-              </p>
-            </div>
+            <h1 className="text-base font-bold text-slate-900">DrivePull</h1>
           </div>
 
           {auth && (auth.status === "signed_in" || auth.status === "expired") && (
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs sm:flex">
                 <span
                   className={`h-2 w-2 rounded-full ${
@@ -295,7 +288,7 @@ export default function App() {
                   }`}
                 />
                 <span className="max-w-[200px] truncate font-medium text-slate-700">
-                  {auth.email ?? "Google Account"}
+                  {auth.email ?? "Google"}
                 </span>
               </div>
               <button
@@ -313,12 +306,11 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-6">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-5">
         {availableUpdate && !updateDismissed && (
           <UpdateBanner
             version={availableUpdate.version}
             notes={availableUpdate.body ?? null}
-            hasActiveDownloads={hasActiveDownloads}
             progress={updateProgress}
             error={updateError}
             onInstall={handleInstallUpdate}
@@ -327,9 +319,7 @@ export default function App() {
         )}
 
         {auth === null ? (
-          <div className="mt-16 text-center text-sm text-slate-500">
-            Starting DrivePull...
-          </div>
+          <div className="mt-16 text-center text-sm text-slate-400">Loading...</div>
         ) : !showMainWorkspace ? (
           <AuthGate
             auth={auth}
@@ -359,22 +349,12 @@ export default function App() {
               onClearError={() => setComposerError(null)}
             />
 
-            {/* Downloads list */}
-            <section className="mt-6">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Downloads {jobs.length > 0 ? `(${jobs.length})` : ""}
-                </h2>
-              </div>
-
+            <section className="mt-5">
               {jobs.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center">
-                  <p className="text-sm font-medium text-slate-700">No downloads yet</p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Paste a client&apos;s Google Drive link above, click{" "}
-                    <span className="font-semibold text-slate-700">Start Download</span>, and
-                    choose where to save it. All folders and videos download directly — no zip
-                    splitting.
+                  <p className="text-sm font-medium text-slate-600">No downloads yet</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Paste a Drive link above to begin.
                   </p>
                 </div>
               ) : (
@@ -399,38 +379,29 @@ export default function App() {
         )}
       </main>
 
-      {/* Reassuring footer with version & manual update check */}
-      <footer className="border-t border-slate-200/80 bg-white py-2.5">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-5 text-xs text-slate-500">
-          <div className="flex items-center gap-1.5">
-            {hasActiveDownloads ? (
-              <>
-                <Zap className="h-3.5 w-3.5 text-blue-600" />
-                <span className="font-medium text-blue-700">
-                  Keeping computer awake until downloads finish
-                </span>
-              </>
-            ) : (
-              <>
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Automatic checksum verification &amp; safe resume</span>
-              </>
+      {/* Minimal footer */}
+      <footer className="border-t border-slate-200/80 bg-white py-2">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-5 text-xs text-slate-400">
+          <div>
+            {hasActiveDownloads && (
+              <span className="inline-flex items-center gap-1 font-medium text-blue-600">
+                <Zap className="h-3 w-3" />
+                <span>Keeping PC awake</span>
+              </span>
             )}
           </div>
 
           <div className="flex items-center gap-2">
-            {updateCheckStatus && (
-              <span className="text-slate-600">{updateCheckStatus}</span>
-            )}
-            {appVersion && <span className="text-slate-400">v{appVersion}</span>}
+            {updateCheckStatus && <span className="text-slate-600">{updateCheckStatus}</span>}
+            {appVersion && <span>v{appVersion}</span>}
             <button
               type="button"
               disabled={checkingUpdate || updateProgress.phase !== "idle"}
               onClick={() => checkForUpdates(true)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
             >
               <RefreshCw className={`h-3 w-3 ${checkingUpdate ? "animate-spin" : ""}`} />
-              <span>{checkingUpdate ? "Checking..." : "Check for updates"}</span>
+              <span>{checkingUpdate ? "Checking..." : "Updates"}</span>
             </button>
           </div>
         </div>
