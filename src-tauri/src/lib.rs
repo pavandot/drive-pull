@@ -17,18 +17,33 @@ use crate::auth::{
     prepare_custom_oauth_login, save_oauth_credentials, sign_in_with_rclone, AuthError,
 };
 use crate::drive_url::sanitize_filename;
-use crate::models::{AuthState, DiskSpaceCheck, DownloadJob, DriveItemInfo, JobStatus, OAuthCredentials};
+use crate::models::{
+    AuthState, DiskSpaceCheck, DownloadJob, DriveItemInfo, JobStatus, OAuthCredentials,
+    ResumeJobResult, StartDownloadResult,
+};
 use crate::rclone::{
     check_disk_space, estimate_folder_size, execute_download, inspect_drive_link, ControlSignal,
     DownloadOutcome,
 };
-use crate::state::AppState;
+use crate::state::{is_active_status, AppState};
 
 const EVENT_JOBS_UPDATED: &str = "jobs-updated";
 const EVENT_AUTH_UPDATED: &str = "auth-updated";
 
 fn emit_jobs(app: &AppHandle, state: &AppState) {
     let _ = app.emit(EVENT_JOBS_UPDATED, state.snapshot_jobs());
+}
+
+fn maybe_promote_next_queued(app: &AppHandle, state: &AppState) {
+    if let Some(promoted) = state.promote_next_queued() {
+        emit_jobs(app, state);
+        spawn_job_worker(
+            app.clone(),
+            promoted.job_id,
+            promoted.is_resume,
+            promoted.re_estimate_size,
+        );
+    }
 }
 
 async fn emit_auth(app: &AppHandle, state: &AppState) {
@@ -167,7 +182,7 @@ async fn start_download(
     destination_dir: String,
     create_subfolder: bool,
     item: DriveItemInfo,
-) -> Result<DownloadJob, String> {
+) -> Result<StartDownloadResult, String> {
     // Verify token is valid before starting
     if let Err(err) = ensure_valid_token(&state.app_data_dir).await {
         if matches!(err, AuthError::Expired) {
@@ -190,7 +205,7 @@ async fn start_download(
     };
 
     let now = Utc::now().to_rfc3339();
-    let job = DownloadJob {
+    let candidate = DownloadJob {
         id: Uuid::new_v4().to_string(),
         url,
         drive_id: item.id,
@@ -210,19 +225,25 @@ async fn start_download(
         transferring: Vec::new(),
         error_message: None,
         failed_count: 0,
+        re_estimate_on_start: false,
         created_at: now.clone(),
         updated_at: now,
     };
 
-    {
-        let mut jobs = state.jobs.lock().expect("jobs mutex");
-        jobs.insert(0, job.clone());
+    let outcome = state.register_or_reuse_download(candidate);
+    if outcome.jobs_changed {
+        emit_jobs(&app, &state);
     }
-    state.persist_jobs();
-    emit_jobs(&app, &state);
+    if outcome.should_spawn {
+        spawn_job_worker(
+            app,
+            outcome.result.job.id.clone(),
+            outcome.is_resume,
+            outcome.re_estimate_size,
+        );
+    }
 
-    spawn_job_worker(app, job.id.clone());
-    Ok(job)
+    Ok(outcome.result)
 }
 
 #[tauri::command]
@@ -252,6 +273,42 @@ async fn resume_download(
     app: AppHandle,
     state: State<'_, AppState>,
     job_id: String,
+) -> Result<ResumeJobResult, String> {
+    if let Err(err) = ensure_valid_token(&state.app_data_dir).await {
+        if matches!(err, AuthError::Expired) {
+            emit_auth(&app, &state).await;
+            return Err("AUTH_EXPIRED".to_string());
+        }
+        return Err(err.to_string());
+    }
+
+    let outcome = state.prepare_resume(&job_id)?;
+    if outcome.jobs_changed {
+        emit_jobs(&app, &state);
+    }
+    if outcome.should_spawn {
+        spawn_job_worker(
+            app,
+            outcome.result.job.id.clone(),
+            outcome.is_resume,
+            outcome.re_estimate_size,
+        );
+    }
+    Ok(outcome.result)
+}
+
+#[tauri::command]
+fn move_queued_job(app: AppHandle, state: State<'_, AppState>, job_id: String, direction: String) {
+    if state.move_queued_job(&job_id, &direction) {
+        emit_jobs(&app, &state);
+    }
+}
+
+#[tauri::command]
+async fn start_queued_now(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    job_id: String,
 ) -> Result<(), String> {
     if let Err(err) = ensure_valid_token(&state.app_data_dir).await {
         if matches!(err, AuthError::Expired) {
@@ -261,23 +318,31 @@ async fn resume_download(
         return Err(err.to_string());
     }
 
-    let exists = state
-        .update_job(&job_id, |j| {
-            j.status = JobStatus::Preparing;
-            j.error_message = None;
-            j.failed_count = 0;
-            j.speed_bps = 0.0;
-            j.eta_seconds = None;
-            j.transferring.clear();
-        })
-        .is_some();
-
-    if !exists {
-        return Err("Download job not found.".to_string());
-    }
+    let Some(promoted) = state.start_queued_now(&job_id)? else {
+        return Ok(());
+    };
 
     emit_jobs(&app, &state);
-    spawn_job_worker(app, job_id);
+    spawn_job_worker(
+        app,
+        promoted.job_id,
+        promoted.is_resume,
+        promoted.re_estimate_size,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+async fn start_queue(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    if let Err(err) = ensure_valid_token(&state.app_data_dir).await {
+        if matches!(err, AuthError::Expired) {
+            emit_auth(&app, &state).await;
+            return Err("AUTH_EXPIRED".to_string());
+        }
+        return Err(err.to_string());
+    }
+
+    maybe_promote_next_queued(&app, &state);
     Ok(())
 }
 
@@ -291,32 +356,28 @@ fn cancel_download(app: AppHandle, state: State<'_, AppState>, job_id: String) {
     {
         let _ = tx.send(ControlSignal::Cancel);
     } else {
+        let mut was_active = false;
         state.update_job(&job_id, |j| {
+            was_active = is_active_status(&j.status);
             j.status = JobStatus::Cancelled;
             j.speed_bps = 0.0;
             j.eta_seconds = None;
             j.transferring.clear();
         });
         emit_jobs(&app, &state);
+        if was_active {
+            maybe_promote_next_queued(&app, &state);
+        }
     }
 }
 
 #[tauri::command]
 fn remove_job(app: AppHandle, state: State<'_, AppState>, job_id: String) {
-    if let Some(tx) = state
-        .active_controls
-        .lock()
-        .expect("controls mutex")
-        .remove(&job_id)
-    {
-        let _ = tx.send(ControlSignal::Cancel);
-    }
-    {
-        let mut jobs = state.jobs.lock().expect("jobs mutex");
-        jobs.retain(|j| j.id != job_id);
-    }
-    state.persist_jobs();
+    let was_active = state.remove_job_entry(&job_id);
     emit_jobs(&app, &state);
+    if was_active {
+        maybe_promote_next_queued(&app, &state);
+    }
 }
 
 #[tauri::command]
@@ -338,7 +399,7 @@ fn open_folder(app: AppHandle, path: String) -> Result<(), String> {
         .map_err(|e| format!("Could not open folder: {e}"))
 }
 
-fn spawn_job_worker(app: AppHandle, job_id: String) {
+fn spawn_job_worker(app: AppHandle, job_id: String, is_resume: bool, re_estimate_size: bool) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
 
@@ -369,12 +430,12 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
             return;
         }
 
-        // For folders without a known total size yet, run `rclone size` to get accurate totals
-        // and check disk space before transferring gigabytes.
+        // For folders without a known total size yet (or when re-syncing a completed folder),
+        // run `rclone size` to get accurate totals and check disk space on initial start.
         let mut known_total_bytes = job_snapshot.total_bytes;
         let mut known_total_files = job_snapshot.total_files;
 
-        if job_snapshot.is_folder && known_total_bytes == 0 {
+        if job_snapshot.is_folder && (re_estimate_size || known_total_bytes == 0) {
             match estimate_folder_size(
                 &state.app_data_dir,
                 &job_snapshot.drive_id,
@@ -388,6 +449,12 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
                     state.update_job(&job_id, |j| {
                         j.total_files = count;
                         j.total_bytes = bytes;
+                        if j.bytes_transferred > bytes {
+                            j.bytes_transferred = bytes;
+                        }
+                        if j.files_transferred > count {
+                            j.files_transferred = count;
+                        }
                     });
                     emit_jobs(&app, &state);
                 }
@@ -406,8 +473,13 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
             }
         }
 
-        // Check available free disk space on initial start (skip strict block if resuming partial files)
-        if known_total_bytes > 0 && job_snapshot.bytes_transferred == 0 {
+        // Stop if the user paused, cancelled, or removed the job while preparing.
+        if !state.is_job_preparing(&job_id) {
+            return;
+        }
+
+        // Check available free disk space on initial start (skip strict block if resuming/re-syncing)
+        if !is_resume && known_total_bytes > 0 && job_snapshot.bytes_transferred == 0 {
             let dest_path = PathBuf::from(&job_snapshot.destination_dir);
             if let Ok(space) = check_disk_space(&dest_path, known_total_bytes) {
                 if !space.is_sufficient {
@@ -420,6 +492,7 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
                         ));
                     });
                     emit_jobs(&app, &state);
+                    maybe_promote_next_queued(&app, &state);
                     return;
                 }
             }
@@ -428,6 +501,9 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
         let (control_tx, control_rx) = oneshot::channel();
         {
             let mut controls = state.active_controls.lock().expect("controls mutex");
+            if !state.is_job_preparing(&job_id) {
+                return;
+            }
             controls.insert(job_id.clone(), control_tx);
         }
 
@@ -449,7 +525,12 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
             control_rx,
             move |stats| {
                 let st = app_for_progress.state::<AppState>();
+                let mut updated = false;
                 st.update_job(&job_id_for_progress, |j| {
+                    if j.status != JobStatus::Downloading {
+                        return;
+                    }
+                    updated = true;
                     // Keep overall total accurate even across resumes (where rclone only counts
                     // remaining bytes to transfer in this run).
                     let effective_total_bytes = known_total_bytes.max(stats.total_bytes).max(j.total_bytes);
@@ -477,7 +558,9 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
                     j.failed_count = stats.errors;
                     j.transferring = stats.transferring;
                 });
-                emit_jobs(&app_for_progress, &st);
+                if updated {
+                    emit_jobs(&app_for_progress, &st);
+                }
             },
         )
         .await;
@@ -508,10 +591,20 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
                     j.failed_count = 0;
                 });
                 emit_jobs(&app, &state);
+                maybe_promote_next_queued(&app, &state);
             }
             DownloadOutcome::Paused => {
                 state.update_job(&job_id, |j| {
                     j.status = JobStatus::Paused;
+                    j.speed_bps = 0.0;
+                    j.eta_seconds = None;
+                    j.transferring.clear();
+                });
+                emit_jobs(&app, &state);
+            }
+            DownloadOutcome::Requeued => {
+                state.update_job(&job_id, |j| {
+                    j.status = JobStatus::Queued;
                     j.speed_bps = 0.0;
                     j.eta_seconds = None;
                     j.transferring.clear();
@@ -526,6 +619,7 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
                     j.transferring.clear();
                 });
                 emit_jobs(&app, &state);
+                maybe_promote_next_queued(&app, &state);
             }
             DownloadOutcome::AuthExpired => {
                 state.update_job(&job_id, |j| {
@@ -551,6 +645,7 @@ fn spawn_job_worker(app: AppHandle, job_id: String) {
                     j.error_message = Some(message);
                 });
                 emit_jobs(&app, &state);
+                maybe_promote_next_queued(&app, &state);
             }
         }
     });
@@ -605,6 +700,9 @@ pub fn run() {
             pause_download,
             pause_all_downloads,
             resume_download,
+            move_queued_job,
+            start_queued_now,
+            start_queue,
             cancel_download,
             remove_job,
             open_folder,

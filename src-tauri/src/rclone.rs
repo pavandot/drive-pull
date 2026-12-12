@@ -20,6 +20,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[derive(Debug, Clone)]
 pub enum ControlSignal {
     Pause,
+    Requeue,
     Cancel,
 }
 
@@ -42,6 +43,7 @@ pub enum DownloadOutcome {
         files_transferred: u64,
     },
     Paused,
+    Requeued,
     Cancelled,
     AuthExpired,
     Failed {
@@ -532,6 +534,7 @@ where
     if let Some(sig) = stop_signal {
         return match sig {
             ControlSignal::Pause => DownloadOutcome::Paused,
+            ControlSignal::Requeue => DownloadOutcome::Requeued,
             ControlSignal::Cancel => DownloadOutcome::Cancelled,
         };
     }

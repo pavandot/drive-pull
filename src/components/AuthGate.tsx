@@ -39,49 +39,57 @@ export function AuthGate({
     };
 
     return (
-      <div className="mx-auto mt-8 max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-        <div className="mb-5 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+      <div className="mx-auto mt-8 max-w-md rounded-3xl border border-outline-variant/80 bg-surface-card p-7 shadow-md-1">
+        <div className="mb-5 flex items-center gap-3.5">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-warning-container text-on-warning-container">
             <KeyRound className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Google OAuth Setup</h2>
-            <p className="text-xs text-slate-500">One-time desktop client credentials</p>
+            <h2 className="text-base font-medium tracking-[-0.01em] text-on-surface">
+              Google OAuth Setup
+            </h2>
+            <p className="text-xs text-on-surface-muted">One-time desktop client credentials</p>
           </div>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-3">
+        <form onSubmit={handleSave} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Client ID</label>
+            <label className="mb-1.5 block text-xs font-medium text-on-surface-variant">
+              Client ID
+            </label>
             <input
               type="text"
               value={clientId}
               onChange={(e) => setClientId(e.target.value)}
               placeholder="1234567890-xxxx.apps.googleusercontent.com"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-xl border border-outline-variant bg-surface-low px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-muted transition focus:border-primary focus:bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary/20"
               required
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Client Secret</label>
+            <label className="mb-1.5 block text-xs font-medium text-on-surface-variant">
+              Client Secret
+            </label>
             <input
               type="password"
               value={clientSecret}
               onChange={(e) => setClientSecret(e.target.value)}
               placeholder="GOCSPX-..."
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-xl border border-outline-variant bg-surface-low px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-muted transition focus:border-primary focus:bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary/20"
               required
             />
           </div>
 
           {configError && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{configError}</p>
+            <p className="rounded-2xl bg-error-container px-3.5 py-2.5 text-xs text-on-error-container">
+              {configError}
+            </p>
           )}
 
           <button
             type="submit"
             disabled={savingConfig}
-            className="w-full cursor-pointer rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
+            className="w-full cursor-pointer rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-on-primary transition hover:bg-primary-hover disabled:opacity-55"
           >
             {savingConfig ? "Saving..." : "Continue"}
           </button>
@@ -91,32 +99,34 @@ export function AuthGate({
   }
 
   return (
-    <div className="mx-auto mt-12 max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-      <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-md shadow-blue-200">
+    <div className="mx-auto mt-12 max-w-sm rounded-3xl border border-outline-variant/80 bg-surface-card p-8 text-center shadow-md-1">
+      <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container">
         <CloudDownload className="h-7 w-7" />
       </div>
 
-      <h2 className="text-xl font-bold text-slate-900">Sign in to DrivePull</h2>
-      <p className="mt-1.5 text-sm text-slate-500">
+      <h2 className="text-xl font-medium tracking-[-0.02em] text-on-surface">
+        Sign in to DrivePull
+      </h2>
+      <p className="mt-1.5 text-sm text-on-surface-variant">
         Connect Google Drive to start downloading.
       </p>
 
       {authError && (
-        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-left text-xs text-red-700">
+        <div className="mt-4 rounded-2xl bg-error-container px-3.5 py-2.5 text-left text-xs text-on-error-container">
           {authError}
         </div>
       )}
 
       {signingIn ? (
         <div className="mt-6 space-y-2.5">
-          <div className="flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800">
+          <div className="flex items-center justify-center gap-2 rounded-full bg-primary-container px-4 py-3 text-sm font-medium text-on-primary-container">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>Waiting for browser...</span>
           </div>
           <button
             type="button"
             onClick={onCancelSignIn}
-            className="cursor-pointer text-xs text-slate-500 hover:text-slate-700"
+            className="cursor-pointer rounded-full px-3 py-1 text-xs font-medium text-on-surface-muted transition hover:bg-surface-container hover:text-on-surface"
           >
             Cancel
           </button>
@@ -125,15 +135,15 @@ export function AuthGate({
         <button
           type="button"
           onClick={onSignIn}
-          className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.99]"
+          className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-primary px-5 py-3 text-sm font-medium text-on-primary transition hover:bg-primary-hover active:scale-[0.98]"
         >
           <GoogleMark />
           <span>Sign in with Google</span>
         </button>
       )}
 
-      <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-slate-400">
-        <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+      <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-on-surface-muted">
+        <ShieldCheck className="h-3.5 w-3.5 text-success" />
         <span>Read-only access</span>
       </div>
     </div>

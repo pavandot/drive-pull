@@ -7,11 +7,15 @@ export interface UpdateProgress {
   phase: "idle" | "downloading" | "installing";
 }
 
+export const UPDATE_DISABLED_TOOLTIP =
+  "Finish or pause active downloads before updating";
+
 interface UpdateBannerProps {
   version: string;
   notes: string | null;
   progress: UpdateProgress;
   error: string | null;
+  hasActiveDownloads: boolean;
   onInstall: () => void;
   onDismiss: () => void;
 }
@@ -21,6 +25,7 @@ export function UpdateBanner({
   notes,
   progress,
   error,
+  hasActiveDownloads,
   onInstall,
   onDismiss,
 }: UpdateBannerProps) {
@@ -28,25 +33,25 @@ export function UpdateBanner({
   const percent = computePercent(progress.downloaded, progress.total);
 
   return (
-    <div className="mb-4 rounded-2xl border border-blue-200 bg-blue-50/90 px-4 py-3.5 shadow-sm">
+    <div className="mb-4 rounded-3xl bg-primary-container px-5 py-4 text-on-primary-container shadow-md-1">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-on-primary">
             {isBusy ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4.5 w-4.5 animate-spin" />
             ) : (
-              <ArrowDownCircle className="h-4 w-4" />
+              <ArrowDownCircle className="h-4.5 w-4.5" />
             )}
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-blue-950">v{version} available</h3>
+            <h3 className="text-sm font-medium">Update available — v{version}</h3>
             {notes && !isBusy && (
-              <p className="truncate text-xs text-blue-900/75" title={notes}>
+              <p className="truncate text-xs opacity-80" title={notes}>
                 {notes}
               </p>
             )}
             {progress.phase === "downloading" && (
-              <p className="text-xs font-medium text-blue-800">
+              <p className="text-xs font-medium tabular-nums">
                 Downloading{" "}
                 {progress.total > 0
                   ? `${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)} (${percent}%)`
@@ -54,27 +59,42 @@ export function UpdateBanner({
               </p>
             )}
             {progress.phase === "installing" && (
-              <p className="text-xs font-medium text-blue-800">Installing &amp; restarting...</p>
+              <p className="text-xs font-medium">Installing &amp; restarting...</p>
             )}
-            {error && <p className="mt-1 text-xs font-medium text-red-700">{error}</p>}
+            {error && <p className="mt-1 text-xs font-medium text-error">{error}</p>}
           </div>
         </div>
 
         {!isBusy && (
           <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onInstall}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.99]"
+            <span
+              className="group relative inline-flex"
+              title={hasActiveDownloads ? UPDATE_DISABLED_TOOLTIP : undefined}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>{error ? "Retry" : "Update"}</span>
-            </button>
+              <button
+                type="button"
+                disabled={hasActiveDownloads}
+                onClick={onInstall}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-medium text-on-primary transition hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>{error ? "Retry" : "Update"}</span>
+              </button>
+              {hasActiveDownloads && (
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute top-full right-0 z-20 mt-2 w-max max-w-[240px] rounded-xl bg-on-surface px-3 py-1.5 text-[11px] font-medium text-surface opacity-0 shadow-md-2 transition-opacity duration-150 group-hover:opacity-100"
+                >
+                  {UPDATE_DISABLED_TOOLTIP}
+                </span>
+              )}
+            </span>
             <button
               type="button"
               onClick={onDismiss}
               title="Later"
-              className="cursor-pointer rounded-lg p-1.5 text-blue-700/60 transition hover:bg-blue-100 hover:text-blue-900"
+              aria-label="Dismiss update"
+              className="cursor-pointer rounded-full p-2 text-on-primary-container/70 transition hover:bg-primary/15 hover:text-on-primary-container"
             >
               <X className="h-4 w-4" />
             </button>
@@ -83,12 +103,12 @@ export function UpdateBanner({
       </div>
 
       {isBusy && (
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-blue-200/80">
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-on-primary-container/15">
           {progress.phase === "installing" || progress.total === 0 ? (
-            <div className="h-full w-1/2 animate-pulse rounded-full bg-blue-600" />
+            <div className="animate-md-indeterminate h-full w-1/3 rounded-full bg-primary" />
           ) : (
             <div
-              className="h-full rounded-full bg-blue-600 transition-all duration-200"
+              className="h-full rounded-full bg-primary transition-all duration-200"
               style={{ width: `${percent}%` }}
             />
           )}

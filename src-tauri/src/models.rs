@@ -50,6 +50,7 @@ pub struct DiskSpaceCheck {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum JobStatus {
+    Queued,
     Preparing,
     Downloading,
     Paused,
@@ -92,6 +93,45 @@ pub struct DownloadJob {
     pub transferring: Vec<TransferringFile>,
     pub error_message: Option<String>,
     pub failed_count: u64,
+    #[serde(default)]
+    pub re_estimate_on_start: bool,
     pub created_at: String,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum StartDownloadAction {
+    Started,
+    Queued,
+    Resumed,
+    Resynced,
+    AlreadyActive,
+    AlreadyQueued,
+    PathConflict,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartDownloadResult {
+    pub action: StartDownloadAction,
+    pub job: DownloadJob,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ResumeJobAction {
+    Started,
+    Queued,
+    AlreadyActive,
+    AlreadyQueued,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumeJobResult {
+    pub action: ResumeJobAction,
+    pub job: DownloadJob,
+    pub message: Option<String>,
 }

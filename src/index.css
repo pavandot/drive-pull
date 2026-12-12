@@ -1,10 +1,172 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Google Design / Material Design 3 semantic color tokens
+ * Light & Dark tonal palettes aligned with Google Workspace / Google Drive.
+ */
+:root {
+  --md-surface: #f8fafd;
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #f0f4f9;
+  --md-surface-container: #e9eef6;
+  --md-surface-container-high: #dde3ea;
+  --md-surface-header: rgba(248, 250, 253, 0.88);
+
+  --md-on-surface: #1f1f1f;
+  --md-on-surface-variant: #444746;
+  --md-on-surface-muted: #5e5e5e;
+
+  --md-outline: #747775;
+  --md-outline-variant: #d3d7dc;
+
+  --md-primary: #0b57d0;
+  --md-primary-hover: #0842a0;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #d3e3fd;
+  --md-on-primary-container: #041e49;
+
+  --md-success: #146c2e;
+  --md-success-hover: #0f5223;
+  --md-on-success: #ffffff;
+  --md-success-container: #c4eed0;
+  --md-on-success-container: #072711;
+
+  --md-warning: #b06000;
+  --md-warning-hover: #8f4e00;
+  --md-on-warning: #ffffff;
+  --md-warning-container: #feefc3;
+  --md-on-warning-container: #3f2e00;
+
+  --md-error: #b3261e;
+  --md-error-hover: #8c1d18;
+  --md-on-error: #ffffff;
+  --md-error-container: #f9dedc;
+  --md-on-error-container: #410e0b;
+
+  --md-neutral-container: #e3e3e3;
+  --md-on-neutral-container: #444746;
+
+  --md-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px 1px rgba(0, 0, 0, 0.04);
+  --md-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.dark {
+  --md-surface: #131314;
+  --md-surface-container-lowest: #1b1b1d;
+  --md-surface-container-low: #1e1f20;
+  --md-surface-container: #282a2c;
+  --md-surface-container-high: #333537;
+  --md-surface-header: rgba(19, 19, 20, 0.88);
+
+  --md-on-surface: #e3e3e3;
+  --md-on-surface-variant: #c4c7c5;
+  --md-on-surface-muted: #8e918f;
+
+  --md-outline: #8e918f;
+  --md-outline-variant: #37393b;
+
+  --md-primary: #a8c7fa;
+  --md-primary-hover: #c2d7fc;
+  --md-on-primary: #062e6f;
+  --md-primary-container: #0842a0;
+  --md-on-primary-container: #d3e3fd;
+
+  --md-success: #6dd58c;
+  --md-success-hover: #8be0a4;
+  --md-on-success: #0a3818;
+  --md-success-container: #0f5223;
+  --md-on-success-container: #c4eed0;
+
+  --md-warning: #fcd663;
+  --md-warning-hover: #fde293;
+  --md-on-warning: #3f2e00;
+  --md-warning-container: #523a00;
+  --md-on-warning-container: #feefc3;
+
+  --md-error: #f2b8b5;
+  --md-error-hover: #f6cecb;
+  --md-on-error: #601410;
+  --md-error-container: #8c1d18;
+  --md-on-error-container: #f9dedc;
+
+  --md-neutral-container: #333537;
+  --md-on-neutral-container: #c4c7c5;
+
+  --md-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px 1px rgba(0, 0, 0, 0.2);
+  --md-elevation-2: 0 2px 8px 2px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+@theme inline {
+  --color-surface: var(--md-surface);
+  --color-surface-card: var(--md-surface-container-lowest);
+  --color-surface-low: var(--md-surface-container-low);
+  --color-surface-container: var(--md-surface-container);
+  --color-surface-high: var(--md-surface-container-high);
+  --color-surface-header: var(--md-surface-header);
+
+  --color-on-surface: var(--md-on-surface);
+  --color-on-surface-variant: var(--md-on-surface-variant);
+  --color-on-surface-muted: var(--md-on-surface-muted);
+
+  --color-outline: var(--md-outline);
+  --color-outline-variant: var(--md-outline-variant);
+
+  --color-primary: var(--md-primary);
+  --color-primary-hover: var(--md-primary-hover);
+  --color-on-primary: var(--md-on-primary);
+  --color-primary-container: var(--md-primary-container);
+  --color-on-primary-container: var(--md-on-primary-container);
+
+  --color-success: var(--md-success);
+  --color-success-hover: var(--md-success-hover);
+  --color-on-success: var(--md-on-success);
+  --color-success-container: var(--md-success-container);
+  --color-on-success-container: var(--md-on-success-container);
+
+  --color-warning: var(--md-warning);
+  --color-warning-hover: var(--md-warning-hover);
+  --color-on-warning: var(--md-on-warning);
+  --color-warning-container: var(--md-warning-container);
+  --color-on-warning-container: var(--md-on-warning-container);
+
+  --color-error: var(--md-error);
+  --color-error-hover: var(--md-error-hover);
+  --color-on-error: var(--md-on-error);
+  --color-error-container: var(--md-error-container);
+  --color-on-error-container: var(--md-on-error-container);
+
+  --color-neutral-container: var(--md-neutral-container);
+  --color-on-neutral-container: var(--md-on-neutral-container);
+
+  --shadow-md-1: var(--md-elevation-1);
+  --shadow-md-2: var(--md-elevation-2);
+}
+
 @layer base {
   html,
   body,
   #root {
     height: 100%;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family:
+      "Google Sans", "Product Sans", "Segoe UI Variable Text", "Segoe UI", Roboto,
+      -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
   }
+}
+
+/* Smooth subtle indeterminate progress animation (Material 3 linear indicator) */
+@keyframes md-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.animate-md-indeterminate {
+  animation: md-indeterminate 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }

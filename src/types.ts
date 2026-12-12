@@ -20,6 +20,7 @@ export interface DriveItemInfo {
 }
 
 export type JobStatus =
+  | "queued"
   | "preparing"
   | "downloading"
   | "paused"
@@ -59,4 +60,36 @@ export interface DownloadJob {
   failedCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export type StartDownloadAction =
+  | "started"
+  | "queued"
+  | "resumed"
+  | "resynced"
+  | "already_active"
+  | "already_queued"
+  | "path_conflict";
+
+export interface StartDownloadResult {
+  action: StartDownloadAction;
+  job: DownloadJob;
+  message: string | null;
+}
+
+export type ResumeJobAction =
+  | "started"
+  | "queued"
+  | "already_active"
+  | "already_queued";
+
+export interface ResumeJobResult {
+  action: ResumeJobAction;
+  job: DownloadJob;
+  message: string | null;
+}
+
+export interface ComposerFeedback {
+  tone: "error" | "warning" | "info";
+  text: string;
 }

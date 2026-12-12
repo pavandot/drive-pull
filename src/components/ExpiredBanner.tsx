@@ -17,19 +17,19 @@ export function ExpiredBanner({
   onCancelSignIn,
 }: ExpiredBannerProps) {
   return (
-    <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5 shadow-sm">
+    <div className="mb-4 rounded-3xl bg-warning-container px-5 py-4 text-on-warning-container shadow-md-1">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-200/80 text-amber-800">
-            <AlertTriangle className="h-4 w-4" />
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-warning/20 text-on-warning-container">
+            <AlertTriangle className="h-4.5 w-4.5" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-amber-950">Sign-in expired</h3>
-            <p className="text-xs text-amber-900/80">
+            <h3 className="text-sm font-medium">Sign-in expired</h3>
+            <p className="text-xs opacity-85">
               {auth.email ? `Reconnect ${auth.email} to resume.` : "Sign in again to resume."}
             </p>
             {authError && (
-              <p className="mt-1 text-xs font-medium text-red-700">{authError}</p>
+              <p className="mt-1 text-xs font-medium text-error">{authError}</p>
             )}
           </div>
         </div>
@@ -37,14 +37,14 @@ export function ExpiredBanner({
         <div className="flex shrink-0 items-center gap-2">
           {signingIn ? (
             <>
-              <div className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white">
+              <div className="inline-flex items-center gap-2 rounded-full bg-warning px-4 py-2 text-xs font-medium text-on-warning">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 <span>Waiting...</span>
               </div>
               <button
                 type="button"
                 onClick={onCancelSignIn}
-                className="cursor-pointer text-xs text-amber-800 hover:text-amber-950"
+                className="cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium text-on-warning-container/80 transition hover:bg-warning/15 hover:text-on-warning-container"
               >
                 Cancel
               </button>
@@ -53,7 +53,7 @@ export function ExpiredBanner({
             <button
               type="button"
               onClick={onSignIn}
-              className="cursor-pointer rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-700 active:scale-[0.99]"
+              className="cursor-pointer rounded-full bg-warning px-4 py-2 text-xs font-medium text-on-warning transition hover:bg-warning-hover active:scale-[0.98]"
             >
               Sign in again
             </button>
