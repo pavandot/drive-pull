@@ -37,7 +37,20 @@ To give your friend fast, reliable downloads without hitting shared rate limits,
 
 ---
 
-## Building the Windows `.exe` Installer (Zero Windows PC Required)
+## Building the Windows `.exe` Installer Locally (from Linux via Docker)
+
+You can cross-compile the Windows NSIS installer and portable zip directly on your Linux machine using Docker:
+
+```bash
+# Optional: bake Google OAuth credentials into the installer so your friend skips the one-time setup card
+GOOGLE_CLIENT_ID="your-id" GOOGLE_CLIENT_SECRET="your-secret" npm run build:windows-local
+```
+
+Outputs are written to `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`:
+- `DrivePull_<version>_x64-setup.exe` (Windows installer)
+- `DrivePull_<version>_x64-portable.zip` (portable folder with `DrivePull.exe` + `rclone.exe`)
+
+## Building the Windows `.exe` Installer on GitHub Actions
 
 This repo includes a GitHub Actions workflow (`.github/workflows/build-windows.yml`) that bundles `rclone.exe` and compiles the Windows installer automatically:
 

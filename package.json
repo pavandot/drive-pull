@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "fetch-rclone": "node scripts/fetch-rclone.mjs",
-    "fetch-rclone:windows": "node scripts/fetch-rclone.mjs --target windows"
+    "fetch-rclone:windows": "node scripts/fetch-rclone.mjs --target windows",
+    "build:windows-local": "bash scripts/build-windows-local.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.5.0",
