@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::Duration;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -8,18 +9,28 @@ use chrono::{DateTime, Utc};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
+use tokio::process::Command;
 use tokio::sync::oneshot;
 use url::Url;
 
 use crate::models::{AuthState, AuthStatus, OAuthCredentials};
+use crate::rclone::{is_auth_expired_text, resolve_rclone_binary};
 
 const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo";
+const GOOGLE_DRIVE_ABOUT_URL: &str =
+    "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)";
 const OAUTH_SCOPES: &str =
     "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile";
+
+/// Base64 of `{"scope":"drive.readonly"}` passed to `rclone authorize "drive"`.
+const RCLONE_DRIVE_READONLY_CONFIG_B64: &str = "eyJzY29wZSI6ImRyaXZlLnJlYWRvbmx5In0";
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredToken {
@@ -31,12 +42,12 @@ pub struct StoredToken {
     pub name: Option<String>,
     #[serde(default)]
     pub expired: bool,
+    #[serde(default)]
+    pub uses_rclone_builtin: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum AuthError {
-    #[error("Google OAuth is not configured yet.")]
-    NotConfigured,
     #[error("Please sign in with your Google account first.")]
     SignedOut,
     #[error("Your Google sign-in has expired. Please click 'Sign in again' to reconnect.")]
@@ -58,9 +69,32 @@ struct GoogleTokenResponse {
 }
 
 #[derive(Debug, Deserialize)]
+struct RcloneTokenJson {
+    access_token: String,
+    #[serde(default)]
+    token_type: String,
+    #[serde(default)]
+    refresh_token: String,
+    expiry: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
 struct GoogleUserInfo {
     email: Option<String>,
     name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DriveAboutResponse {
+    user: Option<DriveAboutUser>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DriveAboutUser {
+    #[serde(rename = "emailAddress")]
+    email_address: Option<String>,
+    #[serde(rename = "displayName")]
+    display_name: Option<String>,
 }
 
 pub fn builtin_oauth_credentials() -> Option<OAuthCredentials> {
@@ -152,7 +186,7 @@ pub fn load_stored_token(app_data_dir: &Path) -> Option<StoredToken> {
 
 pub fn save_stored_token(
     app_data_dir: &Path,
-    creds: &OAuthCredentials,
+    creds: Option<&OAuthCredentials>,
     token: &StoredToken,
 ) -> Result<(), AuthError> {
     fs::create_dir_all(app_data_dir)
@@ -185,7 +219,7 @@ pub fn clear_auth(app_data_dir: &Path) {
 
 pub fn write_rclone_conf(
     app_data_dir: &Path,
-    creds: &OAuthCredentials,
+    creds: Option<&OAuthCredentials>,
     token: &StoredToken,
 ) -> Result<(), AuthError> {
     let rclone_token = serde_json::json!({
@@ -195,12 +229,18 @@ pub fn write_rclone_conf(
         "expiry": token.expiry.to_rfc3339(),
     });
 
-    let conf = format!(
-        "[gdrive]\ntype = drive\nclient_id = {}\nclient_secret = {}\nscope = drive.readonly\ntoken = {}\n",
-        creds.client_id.trim(),
-        creds.client_secret.trim(),
-        rclone_token
-    );
+    let conf = match creds {
+        Some(c) if !token.uses_rclone_builtin => format!(
+            "[gdrive]\ntype = drive\nclient_id = {}\nclient_secret = {}\nscope = drive.readonly\ntoken = {}\n",
+            c.client_id.trim(),
+            c.client_secret.trim(),
+            rclone_token
+        ),
+        _ => format!(
+            "[gdrive]\ntype = drive\nscope = drive.readonly\ntoken = {}\n",
+            rclone_token
+        ),
+    };
 
     write_private_file(&rclone_config_path(app_data_dir), &conf)
 }
@@ -216,21 +256,11 @@ fn write_private_file(path: &Path, content: &str) -> Result<(), AuthError> {
     Ok(())
 }
 
-/// Checks current auth state and refreshes the token if needed so the UI always knows
-/// immediately if the friend's Google sign-in has expired.
+/// Checks current auth state and refreshes the token if needed.
+/// Never requires manual OAuth Client ID setup — defaults to rclone's built-in Google-verified OAuth.
 pub async fn check_auth_state(app_data_dir: &Path) -> AuthState {
-    let has_builtin = builtin_oauth_credentials().is_some();
-    let Some(creds) = load_oauth_credentials(app_data_dir) else {
-        return AuthState {
-            status: AuthStatus::NotConfigured,
-            email: None,
-            name: None,
-            has_builtin_oauth: has_builtin,
-            message: Some(
-                "Google OAuth credentials are not configured in this build yet.".to_string(),
-            ),
-        };
-    };
+    let creds = load_oauth_credentials(app_data_dir);
+    let has_builtin = true;
 
     let Some(token) = load_stored_token(app_data_dir) else {
         return AuthState {
@@ -248,16 +278,13 @@ pub async fn check_auth_state(app_data_dir: &Path) -> AuthState {
             email: token.email,
             name: token.name,
             has_builtin_oauth: has_builtin,
-            message: Some(
-                "Your Google sign-in expired. Click below to sign in again.".to_string(),
-            ),
+            message: Some("Sign-in expired. Click below to reconnect.".to_string()),
         };
     }
 
     match ensure_valid_token(app_data_dir).await {
         Ok(valid) => {
-            // Ensure rclone.conf stays in sync
-            let _ = write_rclone_conf(app_data_dir, &creds, &valid);
+            let _ = write_rclone_conf(app_data_dir, creds.as_ref(), &valid);
             AuthState {
                 status: AuthStatus::SignedIn,
                 email: valid.email,
@@ -271,27 +298,21 @@ pub async fn check_auth_state(app_data_dir: &Path) -> AuthState {
             email: token.email,
             name: token.name,
             has_builtin_oauth: has_builtin,
-            message: Some(
-                "Your Google sign-in expired. Click below to sign in again.".to_string(),
-            ),
+            message: Some("Sign-in expired. Click below to reconnect.".to_string()),
         },
-        Err(_) => {
-            // Transient network error (e.g. offline at app startup): keep showing SignedIn
-            // rather than falsely telling the user their login expired.
-            AuthState {
-                status: AuthStatus::SignedIn,
-                email: token.email,
-                name: token.name,
-                has_builtin_oauth: has_builtin,
-                message: None,
-            }
-        }
+        Err(_) => AuthState {
+            status: AuthStatus::SignedIn,
+            email: token.email,
+            name: token.name,
+            has_builtin_oauth: has_builtin,
+            message: None,
+        },
     }
 }
 
-/// Ensures we have a fresh access token, refreshing with Google if it expires within 2 minutes.
+/// Ensures we have a fresh access token, refreshing automatically via either rclone's built-in
+/// OAuth client or custom Google OAuth credentials.
 pub async fn ensure_valid_token(app_data_dir: &Path) -> Result<StoredToken, AuthError> {
-    let creds = load_oauth_credentials(app_data_dir).ok_or(AuthError::NotConfigured)?;
     let mut token = load_stored_token(app_data_dir).ok_or(AuthError::SignedOut)?;
 
     if token.expired {
@@ -302,6 +323,16 @@ pub async fn ensure_valid_token(app_data_dir: &Path) -> Result<StoredToken, Auth
     if !needs_refresh {
         return Ok(token);
     }
+
+    if token.uses_rclone_builtin {
+        return refresh_via_rclone(app_data_dir, token).await;
+    }
+
+    let Some(creds) = load_oauth_credentials(app_data_dir) else {
+        // Fallback: if custom credentials are gone, ask rclone to refresh
+        token.uses_rclone_builtin = true;
+        return refresh_via_rclone(app_data_dir, token).await;
+    };
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
@@ -320,7 +351,7 @@ pub async fn ensure_valid_token(app_data_dir: &Path) -> Result<StoredToken, Auth
         .await
         .map_err(|e| {
             AuthError::Message(format!(
-                "Could not reach Google to verify your sign-in. Check your internet connection ({e})."
+                "Could not reach Google. Check your internet connection ({e})."
             ))
         })?;
 
@@ -362,17 +393,257 @@ pub async fn ensure_valid_token(app_data_dir: &Path) -> Result<StoredToken, Auth
     token.expiry = Utc::now() + chrono::Duration::seconds(expires_in);
     token.expired = false;
 
-    save_stored_token(app_data_dir, &creds, &token)?;
+    save_stored_token(app_data_dir, Some(&creds), &token)?;
     Ok(token)
 }
 
-/// Starts the loopback OAuth 2.0 PKCE flow: binds a local port, builds the Google sign-in URL,
-/// and returns `(auth_url, future_that_waits_for_callback)`.
-pub async fn prepare_oauth_login(
+/// Refreshes a token issued by rclone's built-in Google OAuth client by running `rclone about`,
+/// which automatically refreshes and updates `rclone.conf` in-place.
+async fn refresh_via_rclone(
     app_data_dir: &Path,
-) -> Result<(String, OAuthPendingFlow), AuthError> {
-    let creds = load_oauth_credentials(app_data_dir).ok_or(AuthError::NotConfigured)?;
+    mut token: StoredToken,
+) -> Result<StoredToken, AuthError> {
+    let rclone_bin = resolve_rclone_binary().map_err(AuthError::Message)?;
+    let conf_path = rclone_config_path(app_data_dir);
+    if !conf_path.is_file() {
+        write_rclone_conf(app_data_dir, None, &token)?;
+    }
 
+    let mut cmd = Command::new(&rclone_bin);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.stdin(Stdio::null())
+        .args(["about", "gdrive:", "--json", "--config"])
+        .arg(&conf_path)
+        .args(["--retries", "1", "--low-level-retries", "2"]);
+
+    let output = tokio::time::timeout(Duration::from_secs(25), cmd.output())
+        .await
+        .map_err(|_| AuthError::Message("Timed out contacting Google Drive.".to_string()))?
+        .map_err(|e| AuthError::Message(format!("Failed to run rclone: {e}")))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if is_auth_expired_text(&stderr) {
+            mark_token_expired(app_data_dir);
+            return Err(AuthError::Expired);
+        }
+        return Err(AuthError::Message(format!(
+            "Could not refresh Google session: {}",
+            stderr.trim()
+        )));
+    }
+
+    if let Ok(conf_text) = fs::read_to_string(&conf_path) {
+        if let Some(refreshed) = parse_token_from_rclone_conf(&conf_text) {
+            token.access_token = refreshed.access_token;
+            if !refreshed.refresh_token.is_empty() {
+                token.refresh_token = refreshed.refresh_token;
+            }
+            if !refreshed.token_type.is_empty() {
+                token.token_type = refreshed.token_type;
+            }
+            token.expiry = refreshed.expiry;
+            token.expired = false;
+            save_stored_token(app_data_dir, None, &token)?;
+        }
+    }
+
+    Ok(token)
+}
+
+/// Runs the zero-config Google OAuth browser flow using bundled `rclone authorize`.
+/// Calls `open_url` with the local auth URL so the user's default browser opens immediately.
+pub async fn sign_in_with_rclone<F>(
+    app_data_dir: &Path,
+    mut cancel_rx: oneshot::Receiver<()>,
+    open_url: F,
+) -> Result<AuthState, AuthError>
+where
+    F: FnOnce(&str) -> Result<(), String>,
+{
+    let rclone_bin = resolve_rclone_binary().map_err(AuthError::Message)?;
+    fs::create_dir_all(app_data_dir)
+        .map_err(|e| AuthError::Message(format!("Could not create app folder: {e}")))?;
+
+    let conf_path = rclone_config_path(app_data_dir);
+    let mut cmd = Command::new(&rclone_bin);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .args([
+            "authorize",
+            "drive",
+            RCLONE_DRIVE_READONLY_CONFIG_B64,
+            "--auth-no-open-browser",
+            "--config",
+        ])
+        .arg(&conf_path);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| AuthError::Message(format!("Could not start sign-in helper: {e}")))?;
+
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| AuthError::Message("Failed to capture sign-in output.".to_string()))?;
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| AuthError::Message("Failed to capture sign-in token.".to_string()))?;
+
+    let mut stderr_lines = BufReader::new(stderr).lines();
+    let mut auth_url: Option<String> = None;
+    let mut stderr_log = String::new();
+
+    // Wait up to 15 seconds for rclone to print the local browser auth link
+    let find_url_res = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            tokio::select! {
+                _ = &mut cancel_rx => {
+                    return Err(AuthError::Cancelled);
+                }
+                line_res = stderr_lines.next_line() => {
+                    match line_res {
+                        Ok(Some(line)) => {
+                            stderr_log.push_str(&line);
+                            stderr_log.push('\n');
+                            if let Some(url) = extract_rclone_auth_url(&line) {
+                                auth_url = Some(url);
+                                return Ok(());
+                            }
+                        }
+                        Ok(None) => return Ok(()),
+                        Err(e) => return Err(AuthError::Message(format!("Sign-in error: {e}"))),
+                    }
+                }
+            }
+        }
+    })
+    .await;
+
+    match find_url_res {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => {
+            let _ = child.kill().await;
+            return Err(e);
+        }
+        Err(_) => {
+            let _ = child.kill().await;
+            return Err(AuthError::Message(
+                "Sign-in helper took too long to start. Please try again.".to_string(),
+            ));
+        }
+    }
+
+    let Some(url) = auth_url else {
+        let _ = child.kill().await;
+        return Err(AuthError::Message(format!(
+            "Could not start browser sign-in: {}",
+            stderr_log.trim()
+        )));
+    };
+
+    if let Err(e) = open_url(&url) {
+        let _ = child.kill().await;
+        return Err(AuthError::Message(e));
+    }
+
+    // Drain remaining stderr in background so rclone never blocks on a full pipe
+    let stderr_drain = tokio::spawn(async move {
+        let mut rest = String::new();
+        while let Ok(Some(line)) = stderr_lines.next_line().await {
+            rest.push_str(&line);
+            rest.push('\n');
+        }
+        rest
+    });
+
+    let stdout_read = tokio::spawn(async move {
+        let mut buf = String::new();
+        let _ = stdout.read_to_string(&mut buf).await;
+        buf
+    });
+
+    // Wait for the user to finish Google sign-in in their browser (5 min timeout)
+    let wait_status = tokio::select! {
+        _ = &mut cancel_rx => {
+            let _ = child.kill().await;
+            return Err(AuthError::Cancelled);
+        }
+        res = tokio::time::timeout(Duration::from_secs(300), child.wait()) => {
+            match res {
+                Ok(Ok(status)) => status,
+                Ok(Err(e)) => return Err(AuthError::Message(format!("Sign-in interrupted: {e}"))),
+                Err(_) => {
+                    let _ = child.kill().await;
+                    return Err(AuthError::Message("Sign-in timed out. Please try again.".to_string()));
+                }
+            }
+        }
+    };
+
+    let stdout_text = stdout_read.await.unwrap_or_default();
+    let extra_stderr = stderr_drain.await.unwrap_or_default();
+    stderr_log.push_str(&extra_stderr);
+
+    if !wait_status.success() {
+        return Err(AuthError::Message(format!(
+            "Google sign-in did not complete: {}",
+            stderr_log.lines().last().unwrap_or("cancelled or failed")
+        )));
+    }
+
+    let parsed = extract_rclone_token_json(&stdout_text).ok_or_else(|| {
+        AuthError::Message(
+            "Sign-in completed, but no token was returned. Please try again.".to_string(),
+        )
+    })?;
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .ok();
+    let (email, name) = match client {
+        Some(ref c) => fetch_drive_about_user(c, &parsed.access_token).await,
+        None => (None, None),
+    };
+
+    let stored = StoredToken {
+        access_token: parsed.access_token,
+        refresh_token: parsed.refresh_token,
+        token_type: if parsed.token_type.is_empty() {
+            "Bearer".to_string()
+        } else {
+            parsed.token_type
+        },
+        expiry: parsed.expiry,
+        email: email.clone(),
+        name: name.clone(),
+        expired: false,
+        uses_rclone_builtin: true,
+    };
+
+    save_stored_token(app_data_dir, None, &stored)?;
+
+    Ok(AuthState {
+        status: AuthStatus::SignedIn,
+        email,
+        name,
+        has_builtin_oauth: true,
+        message: None,
+    })
+}
+
+/// Starts direct PKCE loopback OAuth when custom `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+/// are explicitly provided.
+pub async fn prepare_custom_oauth_login(
+    app_data_dir: &Path,
+    creds: OAuthCredentials,
+) -> Result<(String, OAuthPendingFlow), AuthError> {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .map_err(|e| AuthError::Message(format!("Failed to start local sign-in listener: {e}")))?;
@@ -433,7 +704,7 @@ impl OAuthPendingFlow {
             res = tokio::time::timeout(Duration::from_secs(300), wait_for_oauth_code(&self.listener, &self.expected_state)) => {
                 match res {
                     Ok(inner) => inner?,
-                    Err(_) => return Err(AuthError::Message("Sign-in timed out after 5 minutes. Please try again.".to_string())),
+                    Err(_) => return Err(AuthError::Message("Sign-in timed out. Please try again.".to_string())),
                 }
             }
         };
@@ -504,15 +775,16 @@ impl OAuthPendingFlow {
             email: userinfo.as_ref().and_then(|u| u.email.clone()),
             name: userinfo.as_ref().and_then(|u| u.name.clone()),
             expired: false,
+            uses_rclone_builtin: false,
         };
 
-        save_stored_token(&self.app_data_dir, &self.creds, &stored)?;
+        save_stored_token(&self.app_data_dir, Some(&self.creds), &stored)?;
 
         Ok(AuthState {
             status: AuthStatus::SignedIn,
             email: stored.email,
             name: stored.name,
-            has_builtin_oauth: builtin_oauth_credentials().is_some(),
+            has_builtin_oauth: true,
             message: None,
         })
     }
@@ -529,6 +801,71 @@ async fn fetch_userinfo(client: &reqwest::Client, access_token: &str) -> Option<
         return None;
     }
     resp.json::<GoogleUserInfo>().await.ok()
+}
+
+async fn fetch_drive_about_user(
+    client: &reqwest::Client,
+    access_token: &str,
+) -> (Option<String>, Option<String>) {
+    let Ok(resp) = client
+        .get(GOOGLE_DRIVE_ABOUT_URL)
+        .bearer_auth(access_token)
+        .send()
+        .await
+    else {
+        return (None, None);
+    };
+    if !resp.status().is_success() {
+        return (None, None);
+    }
+    match resp.json::<DriveAboutResponse>().await {
+        Ok(about) => match about.user {
+            Some(u) => (u.email_address, u.display_name),
+            None => (None, None),
+        },
+        Err(_) => (None, None),
+    }
+}
+
+pub fn extract_rclone_auth_url(line: &str) -> Option<String> {
+    let idx = line.find("http://127.0.0.1:")?;
+    let rest = &line[idx..];
+    let end = rest
+        .find(|c: char| c.is_whitespace())
+        .unwrap_or(rest.len());
+    let candidate = &rest[..end];
+    if candidate.contains("/auth") {
+        Some(candidate.to_string())
+    } else {
+        None
+    }
+}
+
+fn extract_rclone_token_json(stdout: &str) -> Option<RcloneTokenJson> {
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('{') && trimmed.ends_with('}') && trimmed.contains("access_token") {
+            if let Ok(parsed) = serde_json::from_str::<RcloneTokenJson>(trimmed) {
+                return Some(parsed);
+            }
+        }
+    }
+    None
+}
+
+fn parse_token_from_rclone_conf(conf_text: &str) -> Option<RcloneTokenJson> {
+    for line in conf_text.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("token") {
+            let rest = rest.trim_start();
+            if let Some(json_str) = rest.strip_prefix('=') {
+                if let Ok(parsed) = serde_json::from_str::<RcloneTokenJson>(json_str.trim()) {
+                    return Some(parsed);
+                }
+            }
+        }
+    }
+    None
 }
 
 async fn wait_for_oauth_code(
@@ -580,11 +917,7 @@ async fn wait_for_oauth_code(
         }
 
         if let Some(err) = error {
-            let html = callback_html(
-                false,
-                "Sign-in Cancelled",
-                "You can close this tab and try again from DrivePull whenever you're ready.",
-            );
+            let html = callback_html(false, "Sign-in Cancelled", "You can close this tab.");
             let _ = write_http_response(&mut stream, "200 OK", &html).await;
             if err == "access_denied" {
                 return Err(AuthError::Cancelled);
@@ -593,32 +926,20 @@ async fn wait_for_oauth_code(
         }
 
         if state.as_deref() != Some(expected_state) {
-            let html = callback_html(
-                false,
-                "Sign-in Could Not Be Verified",
-                "Please close this tab and click Sign in with Google in DrivePull again.",
-            );
+            let html = callback_html(false, "Verification Failed", "Close this tab and try again.");
             let _ = write_http_response(&mut stream, "400 Bad Request", &html).await;
             return Err(AuthError::Message(
-                "Sign-in verification failed (state mismatch). Please try again.".to_string(),
+                "Sign-in verification failed. Please try again.".to_string(),
             ));
         }
 
         if let Some(auth_code) = code {
-            let html = callback_html(
-                true,
-                "You're Signed In!",
-                "DrivePull is now connected to your Google account. You can close this tab and return to the app.",
-            );
+            let html = callback_html(true, "Signed In", "You can close this tab and return to DrivePull.");
             let _ = write_http_response(&mut stream, "200 OK", &html).await;
             return Ok(auth_code);
         }
 
-        let html = callback_html(
-            false,
-            "Missing Authorization Code",
-            "Please close this tab and try signing in again from DrivePull.",
-        );
+        let html = callback_html(false, "Sign-in Incomplete", "Close this tab and try again.");
         let _ = write_http_response(&mut stream, "400 Bad Request", &html).await;
         return Err(AuthError::Message(
             "Google did not return an authorization code.".to_string(),
@@ -653,10 +974,10 @@ fn callback_html(success: bool, title: &str, message: &str) -> String {
   <title>{title} — DrivePull</title>
   <style>
     body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }}
-    .card {{ background: white; border-radius: 16px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08); padding: 40px 36px; max-width: 420px; text-align: center; }}
-    .badge {{ width: 56px; height: 56px; border-radius: 50%; background: {accent}; color: white; font-size: 28px; font-weight: bold; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px; }}
-    h1 {{ font-size: 22px; margin: 0 0 10px; }}
-    p {{ font-size: 15px; line-height: 1.5; color: #475569; margin: 0; }}
+    .card {{ background: white; border-radius: 16px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08); padding: 40px 36px; max-width: 380px; text-align: center; }}
+    .badge {{ width: 52px; height: 52px; border-radius: 50%; background: {accent}; color: white; font-size: 26px; font-weight: bold; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 16px; }}
+    h1 {{ font-size: 20px; margin: 0 0 8px; }}
+    p {{ font-size: 14px; line-height: 1.5; color: #475569; margin: 0; }}
   </style>
 </head>
 <body>
@@ -674,4 +995,33 @@ fn random_urlsafe(num_bytes: usize) -> String {
     let mut bytes = vec![0u8; num_bytes];
     rand::thread_rng().fill_bytes(&mut bytes);
     URL_SAFE_NO_PAD.encode(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_rclone_auth_url_from_notice() {
+        let line = "2026/12/12 22:04:16 NOTICE: Please go to the following link: http://127.0.0.1:53682/auth?state=DiLDldqyTGWSS4eiIKSZtw";
+        assert_eq!(
+            extract_rclone_auth_url(line).as_deref(),
+            Some("http://127.0.0.1:53682/auth?state=DiLDldqyTGWSS4eiIKSZtw")
+        );
+    }
+
+    #[test]
+    fn extracts_rclone_token_from_stdout() {
+        let out = "Paste the following into your remote machine --->\n{\"access_token\":\"ya29.abc\",\"token_type\":\"Bearer\",\"refresh_token\":\"1//xyz\",\"expiry\":\"2026-12-12T23:00:00Z\"}\n<---End paste\n";
+        let tok = extract_rclone_token_json(out).expect("should parse token");
+        assert_eq!(tok.access_token, "ya29.abc");
+        assert_eq!(tok.refresh_token, "1//xyz");
+    }
+
+    #[test]
+    fn parses_refreshed_token_from_rclone_conf() {
+        let conf = "[gdrive]\ntype = drive\nscope = drive.readonly\ntoken = {\"access_token\":\"ya29.new\",\"token_type\":\"Bearer\",\"refresh_token\":\"1//xyz\",\"expiry\":\"2026-12-12T23:30:00Z\"}\n";
+        let tok = parse_token_from_rclone_conf(conf).expect("should parse conf token");
+        assert_eq!(tok.access_token, "ya29.new");
+    }
 }

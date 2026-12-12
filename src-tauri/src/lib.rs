@@ -13,8 +13,8 @@ use tokio::sync::oneshot;
 use uuid::Uuid;
 
 use crate::auth::{
-    check_auth_state, clear_auth, ensure_valid_token, prepare_oauth_login, save_oauth_credentials,
-    AuthError,
+    check_auth_state, clear_auth, ensure_valid_token, load_oauth_credentials,
+    prepare_custom_oauth_login, save_oauth_credentials, sign_in_with_rclone, AuthError,
 };
 use crate::drive_url::sanitize_filename;
 use crate::models::{AuthState, DiskSpaceCheck, DownloadJob, DriveItemInfo, JobStatus, OAuthCredentials};
@@ -72,19 +72,28 @@ async fn start_google_sign_in(
         let _ = prev.send(());
     }
 
-    let (auth_url, pending_flow) = prepare_oauth_login(&state.app_data_dir)
-        .await
-        .map_err(|e| e.to_string())?;
-
     let (cancel_tx, cancel_rx) = oneshot::channel();
     *state.oauth_cancel.lock().expect("oauth mutex") = Some(cancel_tx);
 
-    // Open the Google sign-in page in the user's default browser
-    app.opener()
-        .open_url(&auth_url, None::<&str>)
-        .map_err(|e| format!("Could not open your web browser for Google sign-in: {e}"))?;
+    let result = if let Some(creds) = load_oauth_credentials(&state.app_data_dir) {
+        let (auth_url, pending_flow) = prepare_custom_oauth_login(&state.app_data_dir, creds)
+            .await
+            .map_err(|e| e.to_string())?;
+        app.opener()
+            .open_url(&auth_url, None::<&str>)
+            .map_err(|e| format!("Could not open your web browser for Google sign-in: {e}"))?;
+        pending_flow.complete(cancel_rx).await
+    } else {
+        let app_for_open = app.clone();
+        sign_in_with_rclone(&state.app_data_dir, cancel_rx, move |url| {
+            app_for_open
+                .opener()
+                .open_url(url, None::<&str>)
+                .map_err(|e| format!("Could not open your web browser for Google sign-in: {e}"))
+        })
+        .await
+    };
 
-    let result = pending_flow.complete(cancel_rx).await;
     let _ = state.oauth_cancel.lock().expect("oauth mutex").take();
 
     match result {
