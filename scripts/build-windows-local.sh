@@ -6,9 +6,18 @@ IMAGE_NAME="drive-pull-win-builder:latest"
 HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
 DEFAULT_KEY_FILE="${HOME}/.tauri/drive-pull.key"
+DEFAULT_OAUTH_ENV="${HOME}/.tauri/drive-pull-oauth.env"
 GITHUB_REPO="${GITHUB_REPO:-pavandot/drive-pull}"
 
 cd "$ROOT_DIR"
+
+# Auto-load local Google OAuth env file if present (never committed to git)
+if [[ -z "${GOOGLE_CLIENT_ID:-}" && -f "$DEFAULT_OAUTH_ENV" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$DEFAULT_OAUTH_ENV"
+  set +a
+fi
 
 # Load Tauri updater signing private key from env or ~/.tauri/drive-pull.key
 SIGNING_KEY="${TAURI_SIGNING_PRIVATE_KEY:-}"
