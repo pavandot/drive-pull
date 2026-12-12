@@ -311,6 +311,12 @@ fn remove_job(app: AppHandle, state: State<'_, AppState>, job_id: String) {
 }
 
 #[tauri::command]
+fn pause_all_downloads(app: AppHandle, state: State<'_, AppState>) {
+    state.pause_all_active();
+    emit_jobs(&app, &state);
+}
+
+#[tauri::command]
 fn open_folder(app: AppHandle, path: String) -> Result<(), String> {
     let target = PathBuf::from(&path);
     let open_target = if target.is_file() {
@@ -570,6 +576,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let app_data_dir = app
                 .path()
@@ -595,6 +603,7 @@ pub fn run() {
             get_jobs,
             start_download,
             pause_download,
+            pause_all_downloads,
             resume_download,
             cancel_download,
             remove_job,

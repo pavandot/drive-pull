@@ -37,17 +37,31 @@ To give your friend fast, reliable downloads without hitting shared rate limits,
 
 ---
 
-## Building the Windows `.exe` Installer Locally (from Linux via Docker)
+## Building & Publishing Signed Windows Updates Locally (from Linux via Docker)
 
-You can cross-compile the Windows NSIS installer and portable zip directly on your Linux machine using Docker:
+DrivePull includes built-in **one-click automatic updates** powered by `tauri-plugin-updater` and GitHub Releases (`latest.json`).
+
+Whenever you want to ship a new version to your friend:
+
+1. Bump `"version"` in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
+2. Commit & push your changes.
+3. Run the one-command signed local build & release publisher:
 
 ```bash
-# Optional: bake Google OAuth credentials into the installer so your friend skips the one-time setup card
+# Optional: pass GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET to bake OAuth credentials in
+RELEASE_NOTES="What changed in this update" npm run release:windows
+```
+
+This automatically signs the NSIS installer using `~/.tauri/drive-pull.key`, generates `latest.json`, and publishes the GitHub Release. Existing DrivePull installations detect the new version automatically on launch (or via **Check for updates**) and install & restart with one click.
+
+To build locally without publishing yet:
+
+```bash
 GOOGLE_CLIENT_ID="your-id" GOOGLE_CLIENT_SECRET="your-secret" npm run build:windows-local
 ```
 
 Outputs are written to `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`:
-- `DrivePull_<version>_x64-setup.exe` (Windows installer)
+- `DrivePull_<version>_x64-setup.exe` (+ `.sig` signature & `latest.json`)
 - `DrivePull_<version>_x64-portable.zip` (portable folder with `DrivePull.exe` + `rclone.exe`)
 
 ## Building the Windows `.exe` Installer on GitHub Actions

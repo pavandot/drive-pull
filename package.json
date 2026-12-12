@@ -1,7 +1,7 @@
 {
   "name": "drive-pull",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,12 +10,15 @@
     "tauri": "tauri",
     "fetch-rclone": "node scripts/fetch-rclone.mjs",
     "fetch-rclone:windows": "node scripts/fetch-rclone.mjs --target windows",
-    "build:windows-local": "bash scripts/build-windows-local.sh"
+    "build:windows-local": "bash scripts/build-windows-local.sh",
+    "release:windows": "bash scripts/publish-release.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.5.0",
     "@tauri-apps/plugin-dialog": "^2.2.2",
     "@tauri-apps/plugin-opener": "^2.2.7",
+    "@tauri-apps/plugin-process": "^2.2.1",
+    "@tauri-apps/plugin-updater": "^2.7.1",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

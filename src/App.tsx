@@ -1,14 +1,20 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { CloudDownload, LogOut, ShieldCheck, Zap } from "lucide-react";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { CloudDownload, LogOut, RefreshCw, ShieldCheck, Zap } from "lucide-react";
 
 import { AuthGate } from "./components/AuthGate";
 import { DownloadComposer } from "./components/DownloadComposer";
 import { ExpiredBanner } from "./components/ExpiredBanner";
 import { JobCard } from "./components/JobCard";
+import { UpdateBanner, type UpdateProgress } from "./components/UpdateBanner";
 import type { AuthState, DownloadJob, DriveItemInfo } from "./types";
+
+const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 
 export default function App() {
   const [auth, setAuth] = useState<AuthState | null>(null);
@@ -18,18 +24,61 @@ export default function App() {
   const [composerBusy, setComposerBusy] = useState<string | null>(null);
   const [composerError, setComposerError] = useState<string | null>(null);
 
+  const [appVersion, setAppVersion] = useState<string>("");
+  const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress>({
+    downloaded: 0,
+    total: 0,
+    phase: "idle",
+  });
+
+  const checkForUpdates = useCallback(async (manual: boolean) => {
+    if (manual) {
+      setCheckingUpdate(true);
+      setUpdateCheckStatus(null);
+      setUpdateError(null);
+    }
+
+    try {
+      const update = await check();
+      if (update) {
+        setAvailableUpdate(update);
+        setUpdateDismissed(false);
+        setUpdateCheckStatus(null);
+      } else if (manual) {
+        setUpdateCheckStatus("You're on the latest version");
+        setTimeout(() => setUpdateCheckStatus(null), 5000);
+      }
+    } catch (err) {
+      if (manual) {
+        setUpdateCheckStatus(`Could not check for updates (${String(err)})`);
+        setTimeout(() => setUpdateCheckStatus(null), 6000);
+      }
+    } finally {
+      if (manual) {
+        setCheckingUpdate(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     let mounted = true;
 
     async function loadInitial() {
       try {
-        const [authState, initialJobs] = await Promise.all([
+        const [authState, initialJobs, version] = await Promise.all([
           invoke<AuthState>("get_auth_state"),
           invoke<DownloadJob[]>("get_jobs"),
+          getVersion().catch(() => ""),
         ]);
         if (mounted) {
           setAuth(authState);
           setJobs(initialJobs);
+          setAppVersion(version);
         }
       } catch (err) {
         if (mounted) {
@@ -47,12 +96,62 @@ export default function App() {
       setAuth(event.payload);
     });
 
+    // Silent update check shortly after launch + periodic background check
+    const initialTimer = window.setTimeout(() => {
+      checkForUpdates(false);
+    }, 1500);
+    const intervalId = window.setInterval(() => {
+      checkForUpdates(false);
+    }, UPDATE_CHECK_INTERVAL_MS);
+
     return () => {
       mounted = false;
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
       unlistenJobs.then((fn) => fn());
       unlistenAuth.then((fn) => fn());
     };
-  }, []);
+  }, [checkForUpdates]);
+
+  const handleInstallUpdate = async () => {
+    if (!availableUpdate) return;
+    setUpdateError(null);
+    setUpdateProgress({ downloaded: 0, total: 0, phase: "downloading" });
+
+    try {
+      // Safely pause any running downloads before replacing the binary
+      await invoke("pause_all_downloads");
+
+      let downloadedBytes = 0;
+      let totalBytes = 0;
+
+      await availableUpdate.downloadAndInstall((event) => {
+        if (event.event === "Started") {
+          totalBytes = event.data.contentLength ?? 0;
+          setUpdateProgress({ downloaded: 0, total: totalBytes, phase: "downloading" });
+        } else if (event.event === "Progress") {
+          downloadedBytes += event.data.chunkLength;
+          setUpdateProgress({
+            downloaded: downloadedBytes,
+            total: totalBytes,
+            phase: "downloading",
+          });
+        } else if (event.event === "Finished") {
+          setUpdateProgress({
+            downloaded: totalBytes || downloadedBytes,
+            total: totalBytes || downloadedBytes,
+            phase: "installing",
+          });
+        }
+      });
+
+      setUpdateProgress((prev) => ({ ...prev, phase: "installing" }));
+      await relaunch();
+    } catch (err) {
+      setUpdateProgress({ downloaded: 0, total: 0, phase: "idle" });
+      setUpdateError(`Update failed: ${String(err)}`);
+    }
+  };
 
   const handleSignIn = async () => {
     setAuthError(null);
@@ -97,10 +196,8 @@ export default function App() {
     setComposerBusy("Checking link...");
 
     try {
-      // 1. Validate the link & fetch its exact Drive folder/file name
       const item = await invoke<DriveItemInfo>("inspect_drive_url", { url });
 
-      // 2. Ask the user to pick a save folder fresh for every new URL
       setComposerBusy("Choose save folder...");
       const selected = await open({
         directory: true,
@@ -109,11 +206,9 @@ export default function App() {
       });
 
       if (!selected || typeof selected !== "string") {
-        // User closed the folder picker without choosing
         return false;
       }
 
-      // 3. Kick off the robust rclone download immediately
       setComposerBusy("Starting...");
       await invoke<DownloadJob>("start_download", {
         url,
@@ -219,6 +314,18 @@ export default function App() {
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-6">
+        {availableUpdate && !updateDismissed && (
+          <UpdateBanner
+            version={availableUpdate.version}
+            notes={availableUpdate.body ?? null}
+            hasActiveDownloads={hasActiveDownloads}
+            progress={updateProgress}
+            error={updateError}
+            onInstall={handleInstallUpdate}
+            onDismiss={() => setUpdateDismissed(true)}
+          />
+        )}
+
         {auth === null ? (
           <div className="mt-16 text-center text-sm text-slate-500">
             Starting DrivePull...
@@ -292,19 +399,40 @@ export default function App() {
         )}
       </main>
 
-      {/* Reassuring footer */}
+      {/* Reassuring footer with version & manual update check */}
       <footer className="border-t border-slate-200/80 bg-white py-2.5">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-5 text-xs text-slate-500">
           <div className="flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Automatic checksum verification &amp; safe resume</span>
+            {hasActiveDownloads ? (
+              <>
+                <Zap className="h-3.5 w-3.5 text-blue-600" />
+                <span className="font-medium text-blue-700">
+                  Keeping computer awake until downloads finish
+                </span>
+              </>
+            ) : (
+              <>
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Automatic checksum verification &amp; safe resume</span>
+              </>
+            )}
           </div>
-          {hasActiveDownloads && (
-            <div className="flex items-center gap-1.5 font-medium text-blue-700">
-              <Zap className="h-3.5 w-3.5" />
-              <span>Keeping computer awake until downloads finish</span>
-            </div>
-          )}
+
+          <div className="flex items-center gap-2">
+            {updateCheckStatus && (
+              <span className="text-slate-600">{updateCheckStatus}</span>
+            )}
+            {appVersion && <span className="text-slate-400">v{appVersion}</span>}
+            <button
+              type="button"
+              disabled={checkingUpdate || updateProgress.phase !== "idle"}
+              onClick={() => checkForUpdates(true)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3 w-3 ${checkingUpdate ? "animate-spin" : ""}`} />
+              <span>{checkingUpdate ? "Checking..." : "Check for updates"}</span>
+            </button>
+          </div>
         </div>
       </footer>
     </div>
