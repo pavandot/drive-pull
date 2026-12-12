@@ -9,19 +9,21 @@ import {
   ArrowDownCircle,
   ChevronDown,
   ChevronUp,
-  CloudDownload,
+  FolderCheck,
+  Link2,
   Loader2,
   LogOut,
+  PauseCircle,
   Play,
   RefreshCw,
   Search,
   Trash2,
   X,
-  Zap,
 } from "lucide-react";
 
 import { AuthGate } from "./components/AuthGate";
 import { DownloadComposer } from "./components/DownloadComposer";
+import { DrivePullMark } from "./components/DrivePullMark";
 import { ExpiredBanner } from "./components/ExpiredBanner";
 import { JobCard } from "./components/JobCard";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -46,6 +48,11 @@ const HISTORY_PAGE_SIZE = 10;
 const HISTORY_CONTROLS_THRESHOLD = 6;
 
 type HistoryFilter = "all" | "attention" | "verified";
+
+function getAccountInitial(auth: AuthState): string {
+  const source = (auth.name || auth.email || "G").trim();
+  return source.charAt(0).toUpperCase() || "G";
+}
 
 export default function App() {
   const { preference: themePreference, setPreference: setThemePreference } = useTheme();
@@ -129,12 +136,12 @@ export default function App() {
         setUpdateDismissed(false);
         setUpdateCheckStatus(null);
       } else if (manual) {
-        setUpdateCheckStatus("Up to date");
+        setUpdateCheckStatus("You're up to date");
         setTimeout(() => setUpdateCheckStatus(null), 4000);
       }
     } catch {
       if (manual) {
-        setUpdateCheckStatus("Check failed");
+        setUpdateCheckStatus("Couldn't check for updates");
         setTimeout(() => setUpdateCheckStatus(null), 4000);
       }
     } finally {
@@ -280,12 +287,12 @@ export default function App() {
     createSubfolder: boolean,
   ): Promise<boolean> => {
     clearComposerFeedback();
-    setComposerBusy("Checking...");
+    setComposerBusy("Checking link...");
 
     try {
       const item = await invoke<DriveItemInfo>("inspect_drive_url", { url });
 
-      setComposerBusy("Save to...");
+      setComposerBusy("Select folder...");
       const selected = await open({
         directory: true,
         multiple: false,
@@ -418,7 +425,7 @@ export default function App() {
         showComposerFeedback(
           {
             tone: "info",
-            text: `Cleared ${removed} finished ${removed === 1 ? "download" : "downloads"} from the list — files on disk were not touched.`,
+            text: `Cleared ${removed} finished ${removed === 1 ? "download" : "downloads"} from the list — your saved files on your PC are untouched.`,
           },
           5000,
         );
@@ -544,17 +551,17 @@ export default function App() {
     (orderedHistoryJobs.length > 0 ? 1 : 0);
 
   return (
-    <div className="flex min-h-screen flex-col bg-surface text-on-surface transition-colors duration-200">
-      {/* Top App Bar (Material 3 surface header) */}
-      <header className="sticky top-0 z-10 border-b border-outline-variant/80 bg-surface-header backdrop-blur-md">
+    <div className="ai-canvas-backdrop flex min-h-screen flex-col text-on-surface transition-colors duration-200">
+      {/* Translucent AI-Era Top Bar */}
+      <header className="sticky top-0 z-10 border-b border-outline-variant bg-surface-header backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-5 py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container">
-              <CloudDownload className="h-5 w-5" />
+            <DrivePullMark size="sm" active={hasActiveDownloads} />
+            <div className="flex items-baseline gap-2">
+              <h1 className="text-[18px] font-medium tracking-[-0.025em] text-on-surface">
+                DrivePull
+              </h1>
             </div>
-            <h1 className="text-[17px] font-medium tracking-[-0.015em] text-on-surface">
-              DrivePull
-            </h1>
           </div>
 
           <div className="flex items-center gap-2">
@@ -565,20 +572,26 @@ export default function App() {
 
             {auth && (auth.status === "signed_in" || auth.status === "expired") && (
               <>
-                <div className="hidden items-center gap-2 rounded-full border border-outline-variant bg-surface-card px-3 py-1.5 text-xs sm:flex">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      auth.status === "signed_in" ? "bg-success" : "bg-warning"
-                    }`}
-                  />
-                  <span className="max-w-[190px] truncate font-medium text-on-surface-variant">
-                    {auth.email ?? "Google"}
+                <div
+                  title={auth.email ?? "Connected Google account"}
+                  className="hidden items-center gap-2 rounded-full border border-outline-variant bg-surface-card py-1 pr-3 pl-1.5 text-xs sm:flex"
+                >
+                  <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-primary-container text-[11px] font-medium text-on-primary-container">
+                    {getAccountInitial(auth)}
+                    <span
+                      className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface-card ${
+                        auth.status === "signed_in" ? "bg-success" : "bg-warning"
+                      }`}
+                    />
+                  </span>
+                  <span className="max-w-[175px] truncate font-medium text-on-surface-variant">
+                    {auth.email ?? auth.name ?? "Google"}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  title="Sign out"
+                  title="Sign out of Google"
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-outline-variant bg-surface-card px-3 py-1.5 text-xs font-medium text-on-surface-variant transition hover:bg-surface-container hover:text-on-surface"
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -605,7 +618,10 @@ export default function App() {
         )}
 
         {auth === null ? (
-          <div className="mt-16 text-center text-sm text-on-surface-muted">Loading...</div>
+          <div className="mt-20 flex flex-col items-center justify-center gap-3 text-sm text-on-surface-muted">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            <span>Loading DrivePull...</span>
+          </div>
         ) : !showMainWorkspace ? (
           <AuthGate
             auth={auth}
@@ -635,24 +651,51 @@ export default function App() {
               onClearFeedback={clearComposerFeedback}
             />
 
-            <section className="mt-6">
+            <section className="mt-7">
               {jobs.length === 0 ? (
-                <div className="rounded-3xl border border-dashed border-outline-variant bg-surface-low/60 px-6 py-12 text-center">
-                  <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-surface-container text-on-surface-muted">
-                    <CloudDownload className="h-5 w-5" />
+                <div className="rounded-[28px] border border-outline-variant bg-surface-card/75 px-6 py-10 text-center">
+                  <div className="mx-auto mb-4 flex justify-center">
+                    <DrivePullMark size="md" />
                   </div>
-                  <p className="text-sm font-medium text-on-surface">No downloads yet</p>
-                  <p className="mt-1 text-xs text-on-surface-muted">
-                    Paste a Google Drive link above to start downloading.
+                  <h2 className="text-base font-medium tracking-[-0.015em] text-on-surface">
+                    Ready to download
+                  </h2>
+                  <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-on-surface-muted">
+                    Paste any Google Drive file or folder link above to save it directly to your PC.
                   </p>
+
+                  <div className="mx-auto mt-6 grid max-w-lg grid-cols-1 gap-2.5 text-left sm:grid-cols-3">
+                    <div className="rounded-2xl bg-surface-low px-3.5 py-3">
+                      <Link2 className="mb-2 h-4 w-4 text-primary" />
+                      <p className="text-xs font-medium text-on-surface">1. Copy link</p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-on-surface-muted">
+                        Copy a file or folder link from Google Drive.
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-surface-low px-3.5 py-3">
+                      <FolderCheck className="mb-2 h-4 w-4 text-primary" />
+                      <p className="text-xs font-medium text-on-surface">2. Select folder</p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-on-surface-muted">
+                        Paste the link above and choose where to save it.
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-surface-low px-3.5 py-3">
+                      <PauseCircle className="mb-2 h-4 w-4 text-primary" />
+                      <p className="text-xs font-medium text-on-surface">3. Pause anytime</p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-on-surface-muted">
+                        Pause, resume, or queue large downloads whenever you like.
+                      </p>
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-6">
                   {activeJobs.length > 0 && (
                     <div className="space-y-3">
                       {sectionCount > 1 && (
-                        <div className="px-1 text-xs font-medium tracking-wide text-on-surface-muted uppercase">
-                          Downloading now
+                        <div className="flex items-center gap-2 px-1.5 text-xs font-medium tracking-[0.04em] text-on-surface-muted uppercase">
+                          <span className="ai-energy-dot h-1.5 w-1.5 rounded-full bg-primary" />
+                          <span>Downloading now</span>
                         </div>
                       )}
                       {activeJobs.map((job) => (
@@ -675,8 +718,8 @@ export default function App() {
 
                   {queuedJobs.length > 0 && (
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2 px-1">
-                        <span className="text-xs font-medium tracking-wide text-on-surface-muted uppercase">
+                      <div className="flex items-center justify-between gap-2 px-1.5">
+                        <span className="text-xs font-medium tracking-[0.04em] text-on-surface-muted uppercase">
                           Up next ({queuedJobs.length})
                         </span>
                         {!hasActiveDownloads && (
@@ -684,7 +727,7 @@ export default function App() {
                             type="button"
                             disabled={auth.status !== "signed_in" || isUpdating}
                             onClick={handleStartQueue}
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3.5 py-1 text-xs font-medium text-on-primary transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-45"
+                            className="ai-primary-btn inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-on-primary transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
                           >
                             <Play className="h-3 w-3" />
                             <span>Start queue</span>
@@ -718,19 +761,19 @@ export default function App() {
                   {orderedHistoryJobs.length > 0 && (
                     <div className="space-y-3">
                       {(sectionCount > 1 || clearableHistoryCount > 0 || showHistoryControls) && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                          <span className="text-xs font-medium tracking-wide text-on-surface-muted uppercase">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-1.5">
+                          <span className="text-xs font-medium tracking-[0.04em] text-on-surface-muted uppercase">
                             History ({orderedHistoryJobs.length})
                           </span>
                           {clearableHistoryCount > 0 && (
                             <button
                               type="button"
                               onClick={handleClearCompleted}
-                              title="Remove completed downloads from this list (files on disk are untouched)"
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-on-surface-muted transition hover:bg-surface-container hover:text-on-surface"
+                              title="Remove finished downloads from this list (your saved files stay safe on your PC)"
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-on-surface-muted transition hover:bg-surface-container hover:text-on-surface"
                             >
                               <Trash2 className="h-3 w-3" />
-                              <span>Clear completed ({clearableHistoryCount})</span>
+                              <span>Clear finished ({clearableHistoryCount})</span>
                             </button>
                           )}
                         </div>
@@ -738,7 +781,7 @@ export default function App() {
 
                       {showHistoryControls && (
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                          {/* Material 3 Filter Chips */}
+                          {/* Filter Chips */}
                           <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
@@ -746,7 +789,7 @@ export default function App() {
                                 setHistoryFilter("all");
                                 setVisibleHistoryCount(HISTORY_PAGE_SIZE);
                               }}
-                              className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition ${
+                              className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                                 historyFilter === "all"
                                   ? "bg-primary-container text-on-primary-container"
                                   : "border border-outline-variant bg-surface-card text-on-surface-variant hover:bg-surface-container"
@@ -762,7 +805,7 @@ export default function App() {
                                   setHistoryFilter("attention");
                                   setVisibleHistoryCount(HISTORY_PAGE_SIZE);
                                 }}
-                                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition ${
+                                className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                                   historyFilter === "attention"
                                     ? "bg-warning-container text-on-warning-container"
                                     : "border border-outline-variant bg-surface-card text-on-surface-variant hover:bg-surface-container"
@@ -779,7 +822,7 @@ export default function App() {
                                   setHistoryFilter("verified");
                                   setVisibleHistoryCount(HISTORY_PAGE_SIZE);
                                 }}
-                                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition ${
+                                className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                                   historyFilter === "verified"
                                     ? "bg-success-container text-on-success-container"
                                     : "border border-outline-variant bg-surface-card text-on-surface-variant hover:bg-surface-container"
@@ -790,9 +833,9 @@ export default function App() {
                             )}
                           </div>
 
-                          {/* Compact Pill Search */}
-                          <div className="relative sm:w-56">
-                            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-on-surface-muted" />
+                          {/* Pill Search */}
+                          <div className="ai-search-shell relative flex items-center rounded-full border border-outline-variant bg-surface-card sm:w-56">
+                            <Search className="pointer-events-none ml-3 h-3.5 w-3.5 shrink-0 text-on-surface-muted" />
                             <input
                               type="text"
                               value={historyQuery}
@@ -800,9 +843,9 @@ export default function App() {
                                 setHistoryQuery(e.target.value);
                                 setVisibleHistoryCount(HISTORY_PAGE_SIZE);
                               }}
-                              placeholder="Filter downloads..."
-                              aria-label="Filter downloads"
-                              className="w-full rounded-full border border-outline-variant bg-surface-card py-1.5 pr-8 pl-8 text-xs text-on-surface placeholder:text-on-surface-muted transition focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                              placeholder="Search downloads..."
+                              aria-label="Search downloads"
+                              className="w-full bg-transparent py-1.5 pr-8 pl-2 text-xs text-on-surface placeholder:text-on-surface-muted focus:outline-none"
                             />
                             {historyQuery && (
                               <button
@@ -822,12 +865,12 @@ export default function App() {
                       )}
 
                       {displayedHistoryJobs.length === 0 ? (
-                        <div className="rounded-3xl border border-dashed border-outline-variant bg-surface-low/60 px-6 py-8 text-center">
+                        <div className="rounded-[26px] border border-dashed border-outline-variant bg-surface-low/60 px-6 py-8 text-center">
                           <p className="text-sm font-medium text-on-surface">
                             No downloads match &ldquo;{historyQuery.trim()}&rdquo;
                           </p>
                           <p className="mt-1 text-xs text-on-surface-muted">
-                            Try another folder name or clear the filter.
+                            Please try another name or clear the search filter.
                           </p>
                           <button
                             type="button"
@@ -907,19 +950,19 @@ export default function App() {
         )}
       </main>
 
-      {/* Minimal Material 3 Footer */}
-      <footer className="border-t border-outline-variant/80 bg-surface-low py-2.5">
+      {/* Quiet Grounded Footer */}
+      <footer className="border-t border-outline-variant bg-surface-low/80 py-2.5 backdrop-blur-sm">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-5 text-xs text-on-surface-muted">
           <div>
             {hasActiveDownloads && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-container px-2.5 py-0.5 text-[11px] font-medium text-on-primary-container">
-                <Zap className="h-3 w-3" />
+              <span className="inline-flex items-center gap-2 rounded-full bg-primary-container px-3 py-1 text-[11px] font-medium text-on-primary-container">
+                <span className="ai-energy-dot h-2 w-2 rounded-full bg-primary" />
                 <span>Keeping PC awake</span>
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             {updateCheckStatus && !availableUpdate && (
               <span className="text-on-surface-variant">{updateCheckStatus}</span>
             )}
@@ -927,7 +970,7 @@ export default function App() {
 
             {availableUpdate ? (
               isUpdating ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-container px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-on-primary-container">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-container px-3 py-1 text-[11px] font-medium tabular-nums text-on-primary-container">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   <span>
                     {updateProgress.phase === "installing"
@@ -942,13 +985,17 @@ export default function App() {
               ) : (
                 <span
                   className="group relative inline-flex"
-                  title={hasActiveDownloads ? UPDATE_DISABLED_TOOLTIP : `Install v${availableUpdate.version}`}
+                  title={
+                    hasActiveDownloads
+                      ? UPDATE_DISABLED_TOOLTIP
+                      : `Install v${availableUpdate.version}`
+                  }
                 >
                   <button
                     type="button"
                     disabled={hasActiveDownloads}
                     onClick={handleInstallUpdate}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary-container px-2.5 py-0.5 text-[11px] font-medium text-on-primary-container transition hover:bg-primary hover:text-on-primary disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-primary-container disabled:hover:text-on-primary-container"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary-container px-3 py-1 text-[11px] font-medium text-on-primary-container transition hover:bg-primary hover:text-on-primary disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-primary-container disabled:hover:text-on-primary-container"
                   >
                     <ArrowDownCircle className="h-3 w-3" />
                     <span>Update available (v{availableUpdate.version})</span>
@@ -968,10 +1015,10 @@ export default function App() {
                 type="button"
                 disabled={checkingUpdate || isUpdating}
                 onClick={() => checkForUpdates(true)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 font-medium text-on-surface-variant transition hover:bg-surface-container hover:text-on-surface disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 font-medium text-on-surface-variant transition hover:bg-surface-container hover:text-on-surface disabled:opacity-50"
               >
                 <RefreshCw className={`h-3 w-3 ${checkingUpdate ? "animate-spin" : ""}`} />
-                <span>{checkingUpdate ? "Checking..." : "Updates"}</span>
+                <span>{checkingUpdate ? "Checking..." : "Check for updates"}</span>
               </button>
             )}
           </div>

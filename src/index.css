@@ -3,99 +3,160 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Google Design / Material Design 3 semantic color tokens
- * Light & Dark tonal palettes aligned with Google Workspace / Google Drive.
+ * Google AI Era Visual Identity — Design Tokens
+ * Reference: https://design.google/library/google-ai-era-visual-identity
+ *
+ * Principles:
+ * 1. Typography: Google Sans Flex (variable optical sizing & weight)
+ * 2. Hue-Shifted Color System: hand-tuned high-luminance pairings
+ *    (blues bend toward electric cyan & luminous violet; reds curve toward warm rose)
+ * 3. Energy as Contextual Communication: quiet neutral surfaces by default;
+ *    translucent luminance & flowing gradients step in only while software is active.
  */
 :root {
-  --md-surface: #f8fafd;
+  /* Calm, airy neutral surfaces ("content is king") */
+  --md-surface: #f7f9fc;
   --md-surface-container-lowest: #ffffff;
-  --md-surface-container-low: #f0f4f9;
-  --md-surface-container: #e9eef6;
-  --md-surface-container-high: #dde3ea;
-  --md-surface-header: rgba(248, 250, 253, 0.88);
+  --md-surface-container-low: #eff3fa;
+  --md-surface-container: #e6ecf6;
+  --md-surface-container-high: #dae2ef;
+  --md-surface-header: rgba(247, 249, 252, 0.84);
 
-  --md-on-surface: #1f1f1f;
-  --md-on-surface-variant: #444746;
-  --md-on-surface-muted: #5e5e5e;
+  --md-on-surface: #181a1f;
+  --md-on-surface-variant: #424752;
+  --md-on-surface-muted: #646b78;
 
-  --md-outline: #747775;
-  --md-outline-variant: #d3d7dc;
+  --md-outline: #747b8a;
+  --md-outline-variant: rgba(24, 26, 31, 0.1);
 
-  --md-primary: #0b57d0;
-  --md-primary-hover: #0842a0;
+  /* Dominant Hue: Energized Google Blue */
+  --md-primary: #1a73e8;
+  --md-primary-hover: #1558c0;
   --md-on-primary: #ffffff;
-  --md-primary-container: #d3e3fd;
-  --md-on-primary-container: #041e49;
+  --md-primary-container: #dbeafe;
+  --md-on-primary-container: #072b66;
 
-  --md-success: #146c2e;
-  --md-success-hover: #0f5223;
+  /* Energy Hue-Shifted Spectrum ("1 + 1 = 3" luminous intersections) */
+  --ai-energy-blue: #1a73e8;
+  --ai-energy-cyan: #06b6d4;
+  --ai-energy-violet: #7c5cff;
+  --ai-energy-pink: #f43f7e;
+  --ai-energy-glow-1: rgba(26, 115, 232, 0.18);
+  --ai-energy-glow-2: rgba(6, 182, 212, 0.16);
+  --ai-energy-glow-3: rgba(124, 92, 255, 0.14);
+  --ai-ambient-top: radial-gradient(
+      680px 260px at 18% -40px,
+      rgba(26, 115, 232, 0.08),
+      transparent 70%
+    ),
+    radial-gradient(
+      520px 240px at 84% -20px,
+      rgba(6, 182, 212, 0.07),
+      transparent 72%
+    );
+
+  /* Hue-Shifted Semantic Palettes */
+  --md-success: #137333;
+  --md-success-hover: #0d5b27;
   --md-on-success: #ffffff;
-  --md-success-container: #c4eed0;
-  --md-on-success-container: #072711;
+  --md-success-container: #d8f5e3;
+  --md-on-success-container: #073317;
 
-  --md-warning: #b06000;
-  --md-warning-hover: #8f4e00;
+  --md-warning: #b45309;
+  --md-warning-hover: #92400e;
   --md-on-warning: #ffffff;
-  --md-warning-container: #feefc3;
-  --md-on-warning-container: #3f2e00;
+  --md-warning-container: #fef3c7;
+  --md-on-warning-container: #451a03;
 
-  --md-error: #b3261e;
-  --md-error-hover: #8c1d18;
+  /* Red hue-shifted toward warm rose for vibrant clarity */
+  --md-error: #d9304f;
+  --md-error-hover: #b8223d;
   --md-on-error: #ffffff;
-  --md-error-container: #f9dedc;
-  --md-on-error-container: #410e0b;
+  --md-error-container: #ffe4ea;
+  --md-on-error-container: #5c0d1f;
 
-  --md-neutral-container: #e3e3e3;
-  --md-on-neutral-container: #444746;
+  --md-neutral-container: #e6e9ef;
+  --md-on-neutral-container: #424752;
 
-  --md-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px 1px rgba(0, 0, 0, 0.04);
-  --md-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.08);
+  --md-elevation-1:
+    0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 14px -2px rgba(15, 23, 42, 0.05);
+  --md-elevation-2:
+    0 4px 12px rgba(15, 23, 42, 0.07), 0 12px 28px -6px rgba(15, 23, 42, 0.08);
+  --ai-elevation-energy:
+    0 0 0 1px rgba(26, 115, 232, 0.24),
+    0 6px 22px -6px rgba(26, 115, 232, 0.2),
+    0 2px 10px -2px rgba(6, 182, 212, 0.14);
 }
 
 .dark {
-  --md-surface: #131314;
-  --md-surface-container-lowest: #1b1b1d;
-  --md-surface-container-low: #1e1f20;
-  --md-surface-container: #282a2c;
-  --md-surface-container-high: #333537;
-  --md-surface-header: rgba(19, 19, 20, 0.88);
+  /* Deep, calm carbon surfaces (Gemini-inspired grayscale clarity) */
+  --md-surface: #0f1116;
+  --md-surface-container-lowest: #171a21;
+  --md-surface-container-low: #1d212b;
+  --md-surface-container: #252a36;
+  --md-surface-container-high: #303646;
+  --md-surface-header: rgba(15, 17, 22, 0.84);
 
-  --md-on-surface: #e3e3e3;
-  --md-on-surface-variant: #c4c7c5;
-  --md-on-surface-muted: #8e918f;
+  --md-on-surface: #eef2f8;
+  --md-on-surface-variant: #c2c8d6;
+  --md-on-surface-muted: #8c94a8;
 
-  --md-outline: #8e918f;
-  --md-outline-variant: #37393b;
+  --md-outline: #8c94a8;
+  --md-outline-variant: rgba(238, 242, 248, 0.1);
 
-  --md-primary: #a8c7fa;
-  --md-primary-hover: #c2d7fc;
-  --md-on-primary: #062e6f;
-  --md-primary-container: #0842a0;
-  --md-on-primary-container: #d3e3fd;
+  --md-primary: #8ab4f8;
+  --md-primary-hover: #a8c7fa;
+  --md-on-primary: #06255c;
+  --md-primary-container: rgba(138, 180, 248, 0.15);
+  --md-on-primary-container: #d4e4ff;
+
+  --ai-energy-blue: #60a5fa;
+  --ai-energy-cyan: #22d3ee;
+  --ai-energy-violet: #a78bfa;
+  --ai-energy-pink: #fb7185;
+  --ai-energy-glow-1: rgba(96, 165, 250, 0.26);
+  --ai-energy-glow-2: rgba(34, 211, 238, 0.2);
+  --ai-energy-glow-3: rgba(167, 139, 250, 0.2);
+  --ai-ambient-top: radial-gradient(
+      680px 260px at 18% -40px,
+      rgba(96, 165, 250, 0.1),
+      transparent 70%
+    ),
+    radial-gradient(
+      520px 240px at 84% -20px,
+      rgba(34, 211, 238, 0.08),
+      transparent 72%
+    );
 
   --md-success: #6dd58c;
   --md-success-hover: #8be0a4;
-  --md-on-success: #0a3818;
-  --md-success-container: #0f5223;
-  --md-on-success-container: #c4eed0;
+  --md-on-success: #073317;
+  --md-success-container: rgba(109, 213, 140, 0.15);
+  --md-on-success-container: #c5f5d4;
 
-  --md-warning: #fcd663;
-  --md-warning-hover: #fde293;
-  --md-on-warning: #3f2e00;
-  --md-warning-container: #523a00;
-  --md-on-warning-container: #feefc3;
+  --md-warning: #fcd34d;
+  --md-warning-hover: #fde68a;
+  --md-on-warning: #451a03;
+  --md-warning-container: rgba(252, 211, 77, 0.15);
+  --md-on-warning-container: #fef0c7;
 
-  --md-error: #f2b8b5;
-  --md-error-hover: #f6cecb;
-  --md-on-error: #601410;
-  --md-error-container: #8c1d18;
-  --md-on-error-container: #f9dedc;
+  --md-error: #fb7185;
+  --md-error-hover: #fda4af;
+  --md-on-error: #5c0d1f;
+  --md-error-container: rgba(251, 113, 133, 0.16);
+  --md-on-error-container: #ffe4ea;
 
-  --md-neutral-container: #333537;
-  --md-on-neutral-container: #c4c7c5;
+  --md-neutral-container: #272c38;
+  --md-on-neutral-container: #c2c8d6;
 
-  --md-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px 1px rgba(0, 0, 0, 0.2);
-  --md-elevation-2: 0 2px 8px 2px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --md-elevation-1:
+    0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 18px -4px rgba(0, 0, 0, 0.32);
+  --md-elevation-2:
+    0 4px 14px rgba(0, 0, 0, 0.42), 0 14px 32px -6px rgba(0, 0, 0, 0.45);
+  --ai-elevation-energy:
+    0 0 0 1px rgba(138, 180, 248, 0.3),
+    0 8px 28px -6px rgba(96, 165, 250, 0.22),
+    0 2px 14px -2px rgba(34, 211, 238, 0.16);
 }
 
 @theme inline {
@@ -142,6 +203,7 @@
 
   --shadow-md-1: var(--md-elevation-1);
   --shadow-md-2: var(--md-elevation-2);
+  --shadow-energy: var(--ai-elevation-energy);
 }
 
 @layer base {
@@ -150,23 +212,196 @@
   #root {
     height: 100%;
     font-family:
-      "Google Sans", "Product Sans", "Segoe UI Variable Text", "Segoe UI", Roboto,
-      -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      "Google Sans Flex Variable", "Google Sans Flex", "Google Sans",
+      "Segoe UI Variable Text", "Segoe UI", Roboto, -apple-system,
+      BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     background-color: var(--md-surface);
     color: var(--md-on-surface);
   }
+
+  /* Crisp, respectful keyboard focus rings */
+  button:focus-visible,
+  input:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 2px;
+  }
+
+  /* Subtle native-feeling scrollbars for Windows & Linux webviews */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--md-outline-variant) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--md-outline-variant);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--md-outline);
+  }
 }
 
-/* Smooth subtle indeterminate progress animation (Material 3 linear indicator) */
-@keyframes md-indeterminate {
+/* Soft ambient atmospheric wash at top of canvas (stays out of the way of content) */
+.ai-canvas-backdrop {
+  background-color: var(--md-surface);
+  background-image: var(--ai-ambient-top);
+  background-repeat: no-repeat;
+}
+
+/*
+ * Google AI Era "Energy" Motion Language
+ * Communicates active processing / downloading through luminous hue-shifted gradients.
+ * Recedes completely when idle, paused, or finished.
+ */
+@keyframes ai-energy-flow {
   0% {
-    transform: translateX(-100%);
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
   }
   100% {
-    transform: translateX(300%);
+    background-position: 0% 50%;
   }
+}
+
+@keyframes md-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@keyframes ai-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.88);
+  }
+}
+
+/* Hue-shifted active progress bar: Blue -> Electric Cyan -> Luminous Violet */
+.ai-energy-bar {
+  background-image: linear-gradient(
+    90deg,
+    var(--ai-energy-blue) 0%,
+    var(--ai-energy-cyan) 48%,
+    var(--ai-energy-violet) 82%,
+    var(--ai-energy-blue) 100%
+  );
+  background-size: 220% 100%;
+  animation: ai-energy-flow 3.2s ease-in-out infinite;
 }
 
 .animate-md-indeterminate {
-  animation: md-indeterminate 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  background-image: linear-gradient(
+    90deg,
+    var(--ai-energy-blue),
+    var(--ai-energy-cyan),
+    var(--ai-energy-violet)
+  );
+  animation: md-indeterminate 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Contextual Energy Card — soft luminous presence while downloading */
+.ai-energy-card {
+  position: relative;
+  border-color: transparent;
+  box-shadow: var(--ai-elevation-energy);
+  background:
+    linear-gradient(var(--md-surface-container-lowest), var(--md-surface-container-lowest))
+      padding-box,
+    linear-gradient(
+        130deg,
+        var(--ai-energy-blue) 0%,
+        var(--ai-energy-cyan) 48%,
+        var(--ai-energy-violet) 100%
+      )
+      border-box;
+}
+
+/* Search-bar-inspired pill input with luminous energy focus halo */
+.ai-search-shell {
+  transition:
+    box-shadow 220ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 220ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.ai-search-shell:focus-within {
+  background-color: var(--md-surface-container-lowest);
+  border-color: transparent;
+  box-shadow:
+    0 0 0 1.5px var(--ai-energy-blue),
+    0 4px 18px -4px var(--ai-energy-glow-1),
+    0 0 0 4px var(--ai-energy-glow-2);
+}
+
+.ai-search-shell-busy {
+  background-color: var(--md-surface-container-lowest);
+  border-color: transparent;
+  box-shadow:
+    0 0 0 1.5px var(--ai-energy-cyan),
+    0 4px 20px -4px var(--ai-energy-glow-2),
+    0 0 0 4px var(--ai-energy-glow-3);
+}
+
+/* Primary pill button with subtle energized sheen */
+.ai-primary-btn {
+  background-image: linear-gradient(
+    135deg,
+    var(--md-primary) 0%,
+    var(--ai-energy-blue) 62%,
+    var(--md-primary) 100%
+  );
+  box-shadow: 0 2px 8px -2px var(--ai-energy-glow-1);
+}
+
+.ai-primary-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    0 4px 14px -3px var(--ai-energy-glow-1),
+    0 2px 8px -2px var(--ai-energy-glow-2);
+}
+
+.dark .ai-primary-btn {
+  background-image: linear-gradient(
+    135deg,
+    var(--md-primary) 0%,
+    #a8c7fa 100%
+  );
+}
+
+.ai-energy-dot {
+  animation: ai-pulse-soft 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-energy-bar,
+  .animate-md-indeterminate,
+  .ai-energy-dot {
+    animation: none;
+  }
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { CloudDownload, KeyRound, Loader2, ShieldCheck } from "lucide-react";
+import { KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import type { AuthState } from "../types";
+import { DrivePullMark } from "./DrivePullMark";
 
 interface AuthGateProps {
   auth: AuthState;
@@ -39,20 +40,22 @@ export function AuthGate({
     };
 
     return (
-      <div className="mx-auto mt-8 max-w-md rounded-3xl border border-outline-variant/80 bg-surface-card p-7 shadow-md-1">
+      <div className="mx-auto mt-8 max-w-md rounded-[28px] border border-outline-variant bg-surface-card p-7 shadow-md-1">
         <div className="mb-5 flex items-center gap-3.5">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-warning-container text-on-warning-container">
             <KeyRound className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-medium tracking-[-0.01em] text-on-surface">
+            <h2 className="text-base font-medium tracking-[-0.015em] text-on-surface">
               Google OAuth Setup
             </h2>
-            <p className="text-xs text-on-surface-muted">One-time desktop client credentials</p>
+            <p className="text-xs text-on-surface-muted">
+              One-time desktop client credentials
+            </p>
           </div>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-3.5">
+        <form onSubmit={handleSave} className="space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-on-surface-variant">
               Client ID
@@ -62,7 +65,7 @@ export function AuthGate({
               value={clientId}
               onChange={(e) => setClientId(e.target.value)}
               placeholder="1234567890-xxxx.apps.googleusercontent.com"
-              className="w-full rounded-xl border border-outline-variant bg-surface-low px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-muted transition focus:border-primary focus:bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="w-full rounded-2xl border border-outline-variant bg-surface-low px-4 py-2.5 text-sm text-on-surface placeholder:text-on-surface-muted transition focus:border-primary focus:bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary/20"
               required
             />
           </div>
@@ -75,13 +78,13 @@ export function AuthGate({
               value={clientSecret}
               onChange={(e) => setClientSecret(e.target.value)}
               placeholder="GOCSPX-..."
-              className="w-full rounded-xl border border-outline-variant bg-surface-low px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-muted transition focus:border-primary focus:bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="w-full rounded-2xl border border-outline-variant bg-surface-low px-4 py-2.5 text-sm text-on-surface placeholder:text-on-surface-muted transition focus:border-primary focus:bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary/20"
               required
             />
           </div>
 
           {configError && (
-            <p className="rounded-2xl bg-error-container px-3.5 py-2.5 text-xs text-on-error-container">
+            <p className="rounded-2xl bg-error-container px-4 py-2.5 text-xs text-on-error-container">
               {configError}
             </p>
           )}
@@ -89,7 +92,7 @@ export function AuthGate({
           <button
             type="submit"
             disabled={savingConfig}
-            className="w-full cursor-pointer rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-on-primary transition hover:bg-primary-hover disabled:opacity-55"
+            className="ai-primary-btn w-full cursor-pointer rounded-full px-5 py-3 text-sm font-medium text-on-primary transition active:scale-[0.98] disabled:opacity-55"
           >
             {savingConfig ? "Saving..." : "Continue"}
           </button>
@@ -99,52 +102,59 @@ export function AuthGate({
   }
 
   return (
-    <div className="mx-auto mt-12 max-w-sm rounded-3xl border border-outline-variant/80 bg-surface-card p-8 text-center shadow-md-1">
-      <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container">
-        <CloudDownload className="h-7 w-7" />
+    <div
+      className={`mx-auto mt-10 max-w-md rounded-[32px] border p-8 text-center transition-all duration-300 ${
+        signingIn ? "ai-energy-card" : "border-outline-variant bg-surface-card shadow-md-1"
+      }`}
+    >
+      <div className="mb-5 flex justify-center">
+        <DrivePullMark size="lg" active={signingIn} />
       </div>
 
-      <h2 className="text-xl font-medium tracking-[-0.02em] text-on-surface">
-        Sign in to DrivePull
+      <h2 className="text-[22px] font-medium tracking-[-0.025em] text-on-surface">
+        Welcome to DrivePull
       </h2>
-      <p className="mt-1.5 text-sm text-on-surface-variant">
-        Connect Google Drive to start downloading.
+      <p className="mx-auto mt-2 max-w-[320px] text-sm leading-relaxed text-on-surface-variant">
+        Download large Google Drive files and folders easily — with pause, resume, and automatic verification.
       </p>
 
       {authError && (
-        <div className="mt-4 rounded-2xl bg-error-container px-3.5 py-2.5 text-left text-xs text-on-error-container">
+        <div className="mt-5 rounded-2xl bg-error-container px-4 py-3 text-left text-xs leading-relaxed text-on-error-container">
           {authError}
         </div>
       )}
 
       {signingIn ? (
-        <div className="mt-6 space-y-2.5">
-          <div className="flex items-center justify-center gap-2 rounded-full bg-primary-container px-4 py-3 text-sm font-medium text-on-primary-container">
+        <div className="mt-7 space-y-3">
+          <div className="flex items-center justify-center gap-2.5 rounded-full bg-primary-container px-5 py-3.5 text-sm font-medium text-on-primary-container">
             <Loader2 className="h-4 w-4 animate-spin" />
-            <span>Waiting for browser...</span>
+            <span>Continue in your browser...</span>
           </div>
+          <p className="text-xs text-on-surface-muted">
+            Please complete sign-in in the Google tab that just opened.
+          </p>
           <button
             type="button"
             onClick={onCancelSignIn}
-            className="cursor-pointer rounded-full px-3 py-1 text-xs font-medium text-on-surface-muted transition hover:bg-surface-container hover:text-on-surface"
+            className="cursor-pointer rounded-full px-4 py-1.5 text-xs font-medium text-on-surface-muted transition hover:bg-surface-container hover:text-on-surface"
           >
-            Cancel
+            Cancel sign-in
           </button>
         </div>
       ) : (
         <button
           type="button"
           onClick={onSignIn}
-          className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-primary px-5 py-3 text-sm font-medium text-on-primary transition hover:bg-primary-hover active:scale-[0.98]"
+          className="ai-primary-btn mt-7 flex w-full cursor-pointer items-center justify-center gap-3 rounded-full px-6 py-3.5 text-sm font-medium text-on-primary transition-all duration-200 active:scale-[0.98]"
         >
           <GoogleMark />
           <span>Sign in with Google</span>
         </button>
       )}
 
-      <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-on-surface-muted">
-        <ShieldCheck className="h-3.5 w-3.5 text-success" />
-        <span>Read-only access</span>
+      <div className="mt-6 flex items-center justify-center gap-2 rounded-2xl bg-surface-low px-4 py-2.5 text-xs text-on-surface-variant">
+        <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
+        <span>Read-only access — your Drive files stay untouched</span>
       </div>
     </div>
   );
@@ -152,7 +162,7 @@ export function AuthGate({
 
 export function GoogleMark() {
   return (
-    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white">
+    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-xs">
       <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" aria-hidden="true">
         <path
           fill="#4285F4"

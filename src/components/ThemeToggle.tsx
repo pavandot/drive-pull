@@ -11,16 +11,16 @@ const OPTIONS: Array<{
   label: string;
   Icon: typeof Sun;
 }> = [
-  { value: "light", label: "Light theme", Icon: Sun },
-  { value: "dark", label: "Dark theme", Icon: Moon },
-  { value: "system", label: "System theme", Icon: Monitor },
+  { value: "light", label: "Light mode", Icon: Sun },
+  { value: "dark", label: "Dark mode", Icon: Moon },
+  { value: "system", label: "Match system theme", Icon: Monitor },
 ];
 
 export function ThemeToggle({ preference, onChange }: ThemeToggleProps) {
   return (
     <div
       role="group"
-      aria-label="Theme"
+      aria-label="Appearance"
       className="inline-flex items-center rounded-full border border-outline-variant bg-surface-low p-0.5"
     >
       {OPTIONS.map(({ value, label, Icon }) => {
@@ -33,10 +33,10 @@ export function ThemeToggle({ preference, onChange }: ThemeToggleProps) {
             aria-label={label}
             aria-pressed={active}
             onClick={() => onChange(value)}
-            className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors ${
+            className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all duration-150 ${
               active
-                ? "bg-primary-container text-on-primary-container"
-                : "text-on-surface-muted hover:bg-surface-container hover:text-on-surface"
+                ? "bg-surface-card text-primary shadow-xs"
+                : "text-on-surface-muted hover:text-on-surface"
             }`}
           >
             <Icon className="h-3.5 w-3.5" />

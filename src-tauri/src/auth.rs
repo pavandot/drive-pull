@@ -932,7 +932,7 @@ async fn wait_for_oauth_code(
         let html = callback_html(false, "Sign-in Incomplete", "Close this tab and try again.");
         let _ = write_http_response(&mut stream, "400 Bad Request", &html).await;
         return Err(AuthError::Message(
-            "Google did not return an authorization code.".to_string(),
+            "Google did not return an authorisation code.".to_string(),
         ));
     }
 }
